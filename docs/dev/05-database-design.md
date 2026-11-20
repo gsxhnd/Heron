@@ -108,7 +108,7 @@ CREATE INDEX idx_messages_state ON messages(state);
 CREATE INDEX idx_messages_created_at ON messages(created_at);
 ```
 
-## 认证授权表（规划，v0.3.0 起由 YAML 配置）
+## 认证授权表（规划——当前认证由 YAML 配置提供，不经数据库）
 
 ### users (用户表)
 

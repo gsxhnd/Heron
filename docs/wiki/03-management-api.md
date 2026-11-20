@@ -1,6 +1,6 @@
 # API 设计
 
-> 状态: 已实现下列 REST 路由、健康检查、Prometheus 文本指标，以及 `GET /api/v1/events` WebSocket。gRPC 仍未实现。管理 API 与 MQTT 监听分开绑定。配置了 `api.token`（或环境变量 `HERON_API_TOKEN`）时，`/api/v1` 管理路由和 `/metrics` 要求 Bearer Token。`/health` 与 `/api/v1/system/health` 保持开放。WebSocket 额外接受查询参数 `token`，因为浏览器不能在升级请求上设置 `Authorization`。
+> 状态: 已实现下列 REST 路由、健康检查、Prometheus 文本指标，以及 `GET /api/v1/events` WebSocket。gRPC 仍未实现。管理 API 与 MQTT 监听分开绑定。配置了 `api.token`（或环境变量 `HERON_API_TOKEN`）时，`/api/v1` 管理路由和 `/metrics` 要求 Bearer Token。`/health` 与 `/api/v1/system/health` 保持开放。WebSocket 额外接受查询参数 `token`，因为浏览器不能在升级请求上设置 `Authorization`。全部路由由 utoipa 注解描述，`GET /api/v1/openapi.json` 输出 OpenAPI 3.1 文档。
 
 ## 设计目标
 
@@ -157,6 +157,14 @@ GET /api/v1/events
 ```
 
 WebSocket 文本帧。连接后每秒一条 `type: snapshot`，字段包括连接数、会话数、收发计数、每秒速率、主题数和订阅数。第一条快照建立在线客户端基线，之后在线集合变化时发送 `type: client`，`action` 为 `connected` 或 `disconnected`。
+
+### OpenAPI 文档
+
+```http
+GET /api/v1/openapi.json
+```
+
+由 utoipa 从路由注解生成的 OpenAPI 3.1 文档，包含全部路径、查询参数、请求体与响应 schema；文档版本跟随 crate 版本。可用任意 OpenAPI 工具（Swagger Editor、Insomnia 等）直接导入查看。
 
 ## gRPC (集群节点间通信)
 

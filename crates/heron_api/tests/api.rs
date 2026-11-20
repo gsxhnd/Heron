@@ -568,6 +568,62 @@ fn rule_body(topic_filter: &str) -> String {
     .to_string()
 }
 
+#[tokio::test]
+async fn openapi_document_should_describe_the_management_api() {
+    let app = router(broker().await, RuleEngine::new(), None);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/openapi.json")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("openapi");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let doc = body_json(response).await;
+    assert!(
+        doc["openapi"]
+            .as_str()
+            .expect("openapi version")
+            .starts_with("3.")
+    );
+    assert_eq!(doc["info"]["title"], "Heron Management API");
+    assert_eq!(doc["info"]["version"], "0.0.1");
+
+    let paths = &doc["paths"];
+    for path in [
+        "/api/v1/clients",
+        "/api/v1/clients/{client_id}",
+        "/api/v1/topics",
+        "/api/v1/topics/{path}/publish",
+        "/api/v1/subscriptions",
+        "/api/v1/rules",
+        "/api/v1/rules/{rule_id}",
+        "/api/v1/system/status",
+        "/api/v1/events",
+        "/api/v1/openapi.json",
+        "/metrics",
+        "/health",
+    ] {
+        assert!(
+            paths.get(path).and_then(Value::as_object).is_some(),
+            "path {path} missing from the document"
+        );
+    }
+
+    let components = doc["components"]["schemas"]
+        .as_object()
+        .expect("schemas")
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+    assert!(components.contains(&"ClientDto".to_owned()));
+    assert!(components.contains(&"RuleRecordDto".to_owned()));
+}
+
 async fn next_text<S>(socket: &mut tokio_tungstenite::WebSocketStream<S>) -> String
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,

@@ -6,7 +6,7 @@ Focused guidance for AI coding agents working in this repository.
 
 ## Project
 
-Heron — Rust MQTT broker. The workspace contains `mqtt_codec`, `mqtt_client`, and a single-node broker: `heron_core` (sessions, topic tree, QoS routing), `heron_mqtt` (TCP and WebSocket), `heron_storage` (SeaORM + PostgreSQL), `heron_api`, and the `heron` binary. The management UI lives in `web/`. Rule execution and Raft are still planned (see [docs/dev/](docs/dev/)).
+Heron — Rust MQTT broker. The workspace contains `mqtt_codec`, `mqtt_client`, and a single-node broker: `heron_core` (sessions, topic tree, QoS routing), `heron_mqtt` (TCP and WebSocket), `heron_auth` (password, token, client-certificate auth, ACL), `heron_rules` (rule engine with lifecycle hooks), `heron_storage` (SeaORM + PostgreSQL), `heron_api` (REST + OpenAPI + management WebSocket), and the `heron` binary. The management UI lives in `web/`. Raft is still planned (see [docs/dev/](docs/dev/)).
 
 ## Current workspace layout
 
@@ -35,7 +35,8 @@ crates/
   heron_core/ # sessions, topic tree, QoS 0/1/2 router, Storage trait
   heron_auth/ # password, token, client-certificate auth, ACL
   heron_mqtt/ # TCP, WebSocket, and TLS listeners
-  heron_api/ # Axum REST API, health checks, Prometheus, management WebSocket
+  heron_api/ # Axum REST API, health checks, Prometheus, OpenAPI, management WebSocket
+  heron_rules/ # rule engine: SQL/condition parsing, actions (log/drop/reject/republish/transform/webhook)
   heron_storage/ # SeaORM PostgreSQL implementation of Storage
   heron/      # binary: `--config`, YAML, tokio runtime
 web/                # React management UI (Zustand, TanStack Router, shadcn/ui)
@@ -122,7 +123,7 @@ Use `-p mqtt_codec` or `-p mqtt_client` to scope work to a specific crate.
 
 **Common pitfalls**
 
-- The broker crates are `heron`, `heron_core`, `heron_auth`, `heron_mqtt`, `heron_api`, and `heron_storage`.
+- The broker crates are `heron`, `heron_core`, `heron_auth`, `heron_mqtt`, `heron_rules`, `heron_api`, and `heron_storage`.
 - Codec validates packets; sessions, QoS state, and routing live in `heron_core`.
 - `Maximum packet size` is enforced only on the v5 `MqttCodec` wrapper when configured.
 
@@ -133,7 +134,7 @@ Use `-p mqtt_codec` or `-p mqtt_client` to scope work to a specific crate.
 | `heron` | Binary: `--config`, YAML, tokio runtime |
 | `heron_mqtt` | TCP、WebSocket 和 TLS 监听。CONNECT 选择 v3.1.1 或 v5.0 编解码 |
 | `heron_auth` | 用户名/密码、Token、客户端证书与 ACL |
-| `heron_api` | REST、健康检查、Prometheus、管理 WebSocket |
+| `heron_api` | REST、健康检查、Prometheus、OpenAPI (`/api/v1/openapi.json`)、管理 WebSocket |
 | `web` | React 管理界面。开发服务器把 `/api` 代理到 `:8080` |
 | `heron_core` | Sessions, topic tree, QoS 0/1/2 routing, `Storage` trait, in-memory store |
 | `heron_storage` | SeaORM + PostgreSQL. Creates tables on connect |

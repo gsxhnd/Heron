@@ -16,6 +16,28 @@ use serde_json::json;
 use crate::AppState;
 
 /// Upgrade an authenticated request and stream broker snapshots.
+///
+/// Messages are `snapshot` objects once per second, followed by `client`
+/// connect and disconnect notices whenever the set of connected clients
+/// changes. See [`crate::openapi::EventSnapshot`] and
+/// [`crate::openapi::EventClientNotice`] for the shapes.
+#[utoipa::path(
+    get,
+    path = "/api/v1/events",
+    tag = "events",
+    params((
+        "token",
+        Query,
+        description = "Bearer token; browsers cannot set Authorization on the upgrade",
+    )),
+    responses(
+        (
+            status = 101,
+            description = "WebSocket upgrade; streams `snapshot` and `client` JSON messages",
+        ),
+        (status = 401, description = "Bearer token missing or invalid", body = crate::openapi::ApiErrorResponse),
+    ),
+)]
 pub(crate) async fn events(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
     let broker = state.broker.clone();
     ws.on_upgrade(move |socket| stream_events(socket, broker))

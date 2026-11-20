@@ -1,6 +1,6 @@
 [package]
 name = "heron_core"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 authors.workspace = true
 description = "Heron 单节点核心：会话、主题树、QoS 路由与存储接口"

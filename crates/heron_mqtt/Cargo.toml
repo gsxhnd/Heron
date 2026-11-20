@@ -1,6 +1,6 @@
 [package]
 name = "heron_mqtt"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 authors.workspace = true
 description = "Heron TCP 与 WebSocket 接入"

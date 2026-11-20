@@ -14,10 +14,32 @@ use serde_json::{Value, json};
 
 use crate::{AppState, error_response};
 
+/// List every configured rule.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rules",
+    tag = "rules",
+    responses(
+        (status = 200, description = "All rules", body = crate::openapi::RuleListEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = crate::openapi::ApiErrorResponse),
+    ),
+)]
 pub(crate) async fn list_rules(State(state): State<AppState>) -> Response {
     rule_ok(json!(state.rules.list()))
 }
 
+/// Create a rule and install it on the engine.
+#[utoipa::path(
+    post,
+    path = "/api/v1/rules",
+    tag = "rules",
+    request_body(content = crate::openapi::RuleInputDto, description = "Rule definition"),
+    responses(
+        (status = 200, description = "Stored rule", body = crate::openapi::RuleEnvelope),
+        (status = 400, description = "Invalid JSON body or rule definition", body = crate::openapi::ApiErrorResponse),
+        (status = 401, description = "Bearer token missing or invalid", body = crate::openapi::ApiErrorResponse),
+    ),
+)]
 pub(crate) async fn create_rule(
     State(state): State<AppState>,
     body: Result<Json<RuleInput>, axum::extract::rejection::JsonRejection>,
@@ -34,6 +56,20 @@ pub(crate) async fn create_rule(
     }
 }
 
+/// Replace an existing rule by identifier.
+#[utoipa::path(
+    put,
+    path = "/api/v1/rules/{rule_id}",
+    tag = "rules",
+    request_body(content = crate::openapi::RuleInputDto, description = "New rule definition"),
+    params(("rule_id", description = "Numeric rule identifier")),
+    responses(
+        (status = 200, description = "Updated rule", body = crate::openapi::RuleEnvelope),
+        (status = 400, description = "Invalid rule id, JSON body or rule definition", body = crate::openapi::ApiErrorResponse),
+        (status = 401, description = "Bearer token missing or invalid", body = crate::openapi::ApiErrorResponse),
+        (status = 404, description = "Unknown rule", body = crate::openapi::ApiErrorResponse),
+    ),
+)]
 pub(crate) async fn update_rule(
     State(state): State<AppState>,
     Path(rule_id): Path<String>,
@@ -54,6 +90,19 @@ pub(crate) async fn update_rule(
     }
 }
 
+/// Remove a rule by identifier.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/rules/{rule_id}",
+    tag = "rules",
+    params(("rule_id", description = "Numeric rule identifier")),
+    responses(
+        (status = 200, description = "Rule removed", body = crate::openapi::RuleDeletedEnvelope),
+        (status = 400, description = "Invalid rule id", body = crate::openapi::ApiErrorResponse),
+        (status = 401, description = "Bearer token missing or invalid", body = crate::openapi::ApiErrorResponse),
+        (status = 404, description = "Unknown rule", body = crate::openapi::ApiErrorResponse),
+    ),
+)]
 pub(crate) async fn delete_rule(
     State(state): State<AppState>,
     Path(rule_id): Path<String>,

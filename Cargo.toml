@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 [workspace.package]
 name = "Heron"
-version = "0.4.0"
+version = "0.0.1"
 authors = ["gsxhnd"]
 homepage = ""
 description = "MQTT Server for v3.1.1 and v5.0 protocols"
@@ -18,3 +18,4 @@ exclude = [".gitignore", ".cargo/config", ".vscode"]
 bytes = { version = "1", features = ["serde"] }
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
+utoipa = { version = "6", features = ["macros"] }

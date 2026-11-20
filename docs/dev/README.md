@@ -11,7 +11,7 @@
 - [项目概述](01-project-overview.md) — 目标、能力矩阵与当前状态
 - [需求分析](02-requirements.md) — 功能与非功能需求
 - [系统架构](03-architecture.md) — 模块划分、数据流与部署架构
-- [路线图](04-roadmap.md) — 版本规划与里程碑
+- [路线图](04-roadmap.md) — 功能进度与里程碑
 - [数据库设计](05-database-design.md) — PostgreSQL 表结构与规划
 - [UI 设计](06-ui-design.md) — Web GUI 设计规范
 

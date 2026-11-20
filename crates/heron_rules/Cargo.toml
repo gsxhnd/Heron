@@ -1,6 +1,6 @@
 [package]
 name = "heron_rules"
-version = "0.5.0"
+version.workspace = true
 edition = "2024"
 authors.workspace = true
 description = "Heron 规则引擎：条件、转换、转发与 Webhook"

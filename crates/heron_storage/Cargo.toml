@@ -1,6 +1,6 @@
 [package]
 name = "heron_storage"
-version = "0.2.0"
+version.workspace = true
 edition = "2024"
 authors.workspace = true
 description = "Heron 的 SeaORM PostgreSQL 持久化"

@@ -5,8 +5,10 @@
 //! `GET /metrics` exposes Prometheus text and follows the same bearer rule as the
 //! management routes. `GET /api/v1/events` is a WebSocket that also accepts
 //! `?token=` because browsers cannot set `Authorization` on the upgrade.
+//! `GET /api/v1/openapi.json` serves the utoipa-generated OpenAPI document.
 
 mod events;
+mod openapi;
 mod rules;
 
 use std::future::Future;
@@ -25,6 +27,7 @@ use heron_core::{Broker, ClientSnapshot, IncomingPublish, PublishError, QoS};
 use heron_rules::RuleEngine;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 
 /// HTTP listener for the management API.
 pub struct ApiServer {
@@ -101,6 +104,7 @@ pub fn router(broker: Broker, engine: RuleEngine, token: Option<String>) -> Rout
         )
         .route("/api/v1/system/status", get(system_status))
         .route("/api/v1/events", get(events::events))
+        .route("/api/v1/openapi.json", get(openapi_json))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_bearer,
@@ -108,7 +112,7 @@ pub fn router(broker: Broker, engine: RuleEngine, token: Option<String>) -> Rout
         .with_state(state.clone());
     let open = Router::new()
         .route("/health", get(health))
-        .route("/api/v1/system/health", get(health))
+        .route("/api/v1/system/health", get(system_health))
         .with_state(state);
     Router::new()
         .merge(open)
@@ -123,20 +127,29 @@ pub(crate) struct AppState {
     pub(crate) rules: RuleEngine,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 struct ClientQuery {
+    /// Page number, starting at 1.
     page: Option<u32>,
+    /// Items per page, capped at 200.
     page_size: Option<u32>,
+    /// Filter by connection state.
     connected: Option<bool>,
+    /// Exact client identifier match.
     client_id: Option<String>,
+    /// Filter by protocol level, 4 (MQTT 3.1.1) or 5 (MQTT 5.0).
     protocol: Option<u8>,
 }
 
-#[derive(Debug, Deserialize)]
+/// JSON body of `POST /api/v1/topics/{path}/publish`.
+#[derive(Debug, Deserialize, ToSchema)]
 struct PublishBody {
+    /// Payload bytes, sent as UTF-8 text.
     payload: String,
+    /// QoS level, 0, 1 or 2. Defaults to 0.
     #[serde(default)]
     qos: u8,
+    /// Store the message as retained. Defaults to false.
     #[serde(default)]
     retain: bool,
 }
@@ -162,10 +175,47 @@ async fn require_bearer(
     }
 }
 
+/// Liveness probe, kept open without authentication.
+#[utoipa::path(
+    get,
+    path = "/health",
+    tag = "system",
+    responses(
+        (status = 200, description = "Process is alive", body = openapi::Health),
+    ),
+)]
 async fn health() -> Json<Value> {
     Json(json!({ "status": "ok" }))
 }
 
+/// Same probe as [`health`], mounted under `/api/v1/system/health`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/system/health",
+    tag = "system",
+    responses(
+        (status = 200, description = "Process is alive", body = openapi::Health),
+    ),
+)]
+async fn system_health() -> Json<Value> {
+    Json(json!({ "status": "ok" }))
+}
+
+/// Prometheus text exposition of broker counters.
+#[utoipa::path(
+    get,
+    path = "/metrics",
+    tag = "metrics",
+    responses(
+        (
+            status = 200,
+            description = "Prometheus text exposition, version 0.0.4",
+            content_type = "text/plain",
+            body = String,
+        ),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn metrics(State(state): State<AppState>) -> Response {
     let status = state.broker.status();
     let body = format!(
@@ -194,6 +244,16 @@ async fn metrics(State(state): State<AppState>) -> Response {
         .into_response()
 }
 
+/// Broker counters: uptime, connections and message totals.
+#[utoipa::path(
+    get,
+    path = "/api/v1/system/status",
+    tag = "system",
+    responses(
+        (status = 200, description = "Current counters", body = openapi::SystemStatus),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn system_status(State(state): State<AppState>) -> Json<Value> {
     let status = state.broker.status();
     Json(json!({
@@ -204,6 +264,17 @@ async fn system_status(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
+/// Paginated session list with optional filters.
+#[utoipa::path(
+    get,
+    path = "/api/v1/clients",
+    tag = "clients",
+    params(ClientQuery),
+    responses(
+        (status = 200, description = "One page of sessions", body = openapi::ClientsPage),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn list_clients(
     State(state): State<AppState>,
     Query(query): Query<ClientQuery>,
@@ -226,6 +297,18 @@ async fn list_clients(
     }))
 }
 
+/// Fetch one session by client identifier.
+#[utoipa::path(
+    get,
+    path = "/api/v1/clients/{client_id}",
+    tag = "clients",
+    params(("client_id", description = "Client identifier from CONNECT")),
+    responses(
+        (status = 200, description = "Session snapshot", body = openapi::ClientEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+        (status = 404, description = "Unknown client", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn get_client(State(state): State<AppState>, Path(client_id): Path<String>) -> Response {
     match state.broker.client(&client_id) {
         Some(client) => Json(json!({
@@ -237,6 +320,18 @@ async fn get_client(State(state): State<AppState>, Path(client_id): Path<String>
     }
 }
 
+/// Ask a connected client to disconnect. Offline sessions answer 404.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/clients/{client_id}",
+    tag = "clients",
+    params(("client_id", description = "Client identifier from CONNECT")),
+    responses(
+        (status = 200, description = "Disconnect requested", body = openapi::DisconnectedEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+        (status = 404, description = "Client is not connected", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn delete_client(State(state): State<AppState>, Path(client_id): Path<String>) -> Response {
     if !state.broker.disconnect_client(&client_id) {
         return error_response(StatusCode::NOT_FOUND, "not_found", "resource not found");
@@ -248,6 +343,18 @@ async fn delete_client(State(state): State<AppState>, Path(client_id): Path<Stri
     .into_response()
 }
 
+/// Topic detail, including the retained payload when one is stored.
+#[utoipa::path(
+    get,
+    path = "/api/v1/topics/{path}",
+    tag = "topics",
+    params(("path", description = "Topic name; use `{*path}` wildcards for topics with slashes")),
+    responses(
+        (status = 200, description = "Topic detail with retained payload", body = openapi::TopicEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+        (status = 404, description = "Unknown or reserved path", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn get_topic(State(state): State<AppState>, Path(path): Path<String>) -> Response {
     if path.is_empty() || path.ends_with("/publish") {
         return error_response(StatusCode::NOT_FOUND, "not_found", "resource not found");
@@ -284,6 +391,16 @@ async fn get_topic(State(state): State<AppState>, Path(path): Path<String>) -> R
     .into_response()
 }
 
+/// Every topic that has at least one subscriber or a retained message.
+#[utoipa::path(
+    get,
+    path = "/api/v1/topics",
+    tag = "topics",
+    responses(
+        (status = 200, description = "Topic list", body = openapi::TopicsEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn list_topics(State(state): State<AppState>) -> Json<Value> {
     let data: Vec<Value> = state
         .broker
@@ -300,6 +417,16 @@ async fn list_topics(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "data": data, "error": null }))
 }
 
+/// Every active subscription across all sessions.
+#[utoipa::path(
+    get,
+    path = "/api/v1/subscriptions",
+    tag = "subscriptions",
+    responses(
+        (status = 200, description = "Subscription list", body = openapi::SubscriptionsEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn list_subscriptions(State(state): State<AppState>) -> Json<Value> {
     let data: Vec<Value> = state
         .broker
@@ -316,6 +443,23 @@ async fn list_subscriptions(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "data": data, "error": null }))
 }
 
+/// Publish a message through the broker as the administrator.
+///
+/// The route matches `/api/v1/topics/{path}/publish`; the topic name is the
+/// request path without the `/publish` suffix.
+#[utoipa::path(
+    post,
+    path = "/api/v1/topics/{path}/publish",
+    tag = "topics",
+    request_body(content = PublishBody, description = "Payload and delivery options"),
+    params(("path", description = "Topic name followed by /publish")),
+    responses(
+        (status = 200, description = "Message accepted", body = openapi::PublishEnvelope),
+        (status = 400, description = "Invalid JSON body, empty topic or QoS", body = openapi::ApiErrorResponse),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+        (status = 404, description = "Path does not end in /publish", body = openapi::ApiErrorResponse),
+    ),
+)]
 async fn publish_topic(
     State(state): State<AppState>,
     Path(path): Path<String>,
@@ -401,6 +545,24 @@ pub(crate) fn error_response(status: StatusCode, code: &'static str, message: &s
         })),
     )
         .into_response()
+}
+
+/// Machine-readable OpenAPI document for this API.
+///
+/// The document version follows the crate version. utoipa 6 emits OpenAPI 3.1 by default.
+#[utoipa::path(
+    get,
+    path = "/api/v1/openapi.json",
+    tag = "system",
+    responses(
+        (status = 200, description = "OpenAPI 3.1 document describing this API"),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
+async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
+    let mut doc = openapi::ApiDoc::openapi();
+    doc.info.version = env!("CARGO_PKG_VERSION").to_owned();
+    Json(doc)
 }
 
 fn presented_token(request: &axum::extract::Request) -> Option<String> {

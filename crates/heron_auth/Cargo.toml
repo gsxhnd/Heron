@@ -1,6 +1,6 @@
 [package]
 name = "heron_auth"
-version = "0.4.0"
+version.workspace = true
 edition = "2024"
 authors.workspace = true
 description = "Heron 认证与 ACL 授权"

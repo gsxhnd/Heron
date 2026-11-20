@@ -15,12 +15,12 @@ Heron 是一个使用 Rust 编写的 MQTT 项目，目标是逐步演进为完�
 | `heron_core` | 会话、主题树、QoS 0/1/2 路由与存储接口 |
 | `heron_mqtt` | TCP 与 WebSocket 接入 |
 | `heron_auth` | 用户名/密码、Token、客户端证书与 ACL |
-| `heron_api` | REST 管理接口、健康检查、Prometheus |
+| `heron_api` | REST 管理接口、健康检查、Prometheus、OpenAPI 文档 |
 | `heron_storage` | SeaORM + PostgreSQL 持久化 |
 | `heron` | 单节点 Broker 进程 |
 
 - 已实现：单节点 Broker（TCP/WebSocket/TLS、会话、主题、QoS 0/1/2、保留消息、遗嘱、内存或 PostgreSQL 持久化）
-- 已实现：用户名/密码、Token、客户端证书认证与 ACL；管理 REST API、健康检查和 Prometheus
+- 已实现：用户名/密码、Token、客户端证书认证与 ACL；管理 REST API、健康检查、Prometheus 与 OpenAPI 文档（`GET /api/v1/openapi.json`，utoipa 生成）
 - 已实现：`mqtt_codec` 编解码，以及 `mqtt_client` 发布/订阅、TLS、自动重连
 - 已实现：`web/` 管理界面（React、Zustand、TanStack Router、shadcn/ui）
 - 已实现：规则引擎（SQL 与条件表达式、republish/transform/webhook 等动作、生命周期钩子、Storage 持久化）

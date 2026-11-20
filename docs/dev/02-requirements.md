@@ -115,7 +115,7 @@
 
 ## 暂不支持
 
-- Kafka/RabbitMQ 集成 (后续版本)
+- Kafka/RabbitMQ 集成 (后续规划)
 - 协议插件 (CoAP、LwM2M)
 - 多租户
 - 全球多区域部署

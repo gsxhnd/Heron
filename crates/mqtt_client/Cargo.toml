@@ -1,6 +1,6 @@
 [package]
 name = "mqtt_client"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 authors.workspace = true
 description = "Async MQTT client supporting v3.1.1 and v5.0 protocols"

@@ -1,6 +1,6 @@
 # UI 设计
 
-> 状态: 管理界面在 `web/`。技术栈已改为 React；页面以当前 Broker 能力为准，集群页属于 v0.7.0，尚未实现。
+> 状态: 管理界面在 `web/`。技术栈已改为 React；页面以当前 Broker 能力为准，集群页尚未实现。
 
 ## 设计目标
 
@@ -28,7 +28,7 @@
 - 订阅 (Subscriptions)
 - 规则 (Rules) — 规则增删改查
 - 设置 (Settings) — 管理 API 地址、token、语言与主题
-- 集群 (Cluster)、监控 (Monitoring) — 规划中，随 v0.7.0 集群实现
+- 集群 (Cluster)、监控 (Monitoring) — 规划中，随集群功能实现
 
 ## 仪表盘
 
