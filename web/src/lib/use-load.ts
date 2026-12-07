@@ -54,6 +54,18 @@ export function useLoad<T>(load: () => Promise<T>): LoadState<T> {
   return { data, error, loading, reload }
 }
 
+/** Run `tick` every `intervalMs` while the tab is visible. */
+export function usePolling(tick: () => void, intervalMs: number) {
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        tick()
+      }
+    }, intervalMs)
+    return () => window.clearInterval(id)
+  }, [tick, intervalMs])
+}
+
 export function errorMessage(
   error: Error | null,
   unauthorized: string,

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react"
 import { Link } from "@tanstack/react-router"
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "lucide-react"
 
 import { PageHeader, QueryState } from "@/components/page"
 import {
@@ -25,21 +26,56 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { toast } from "@/components/ui/toast"
 import { disconnectClient, listClients } from "@/lib/api"
 import { protocolLabel } from "@/lib/format"
 import { useI18n } from "@/lib/use-i18n"
 import { useLoad } from "@/lib/use-load"
 import { preferenceRequest, usePreferences } from "@/stores/preferences"
-import { toast } from "@/components/ui/toast"
+
+type SortKey =
+  | "client_id"
+  | "protocol_version"
+  | "ip_address"
+  | "connected"
+  | "connected_at"
+
+const PAGE_SIZES = [10, 20, 50, 100] as const
+
+function compareClients(
+  left: ClientRow,
+  right: ClientRow,
+  key: SortKey
+): number {
+  switch (key) {
+    case "connected":
+      return Number(right.connected) - Number(left.connected)
+    case "connected_at":
+      return (left.connected_at ?? "").localeCompare(right.connected_at ?? "")
+    case "protocol_version":
+      return left.protocol_version - right.protocol_version
+    case "ip_address":
+      return (left.ip_address ?? "").localeCompare(right.ip_address ?? "")
+    default:
+      return left.client_id.localeCompare(right.client_id)
+  }
+}
+
+type ClientRow = Awaited<ReturnType<typeof listClients>>["data"][number]
 
 export function ClientsPage() {
   const { t } = useI18n()
   const apiBase = usePreferences((state) => state.apiBase)
   const token = usePreferences((state) => state.token)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(20)
   const [clientId, setClientId] = useState("")
   const [connected, setConnected] = useState("all")
   const [protocol, setProtocol] = useState("all")
+  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({
+    key: "client_id",
+    dir: "asc",
+  })
   const [selected, setSelected] = useState<string[]>([])
   const [confirm, setConfirm] = useState<string[] | null>(null)
   const load = useCallback(
@@ -48,25 +84,80 @@ export function ClientsPage() {
         apiBase,
         token,
         page,
-        pageSize: 20,
+        pageSize,
         clientId: clientId.trim(),
         connected: connected === "all" ? undefined : connected === "true",
         protocol: protocol === "all" ? undefined : Number(protocol),
       }),
-    [apiBase, token, page, clientId, connected, protocol]
+    [apiBase, token, page, pageSize, clientId, connected, protocol]
   )
   const query = useLoad(load)
-  const rows = query.data?.data ?? []
+  const rows = [...(query.data?.data ?? [])].sort((left, right) => {
+    const order = compareClients(left, right, sort.key)
+    return sort.dir === "asc" ? order : -order
+  })
+
+  function sortBy(key: SortKey) {
+    setSort((current) =>
+      current.key === key
+        ? { key, dir: current.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: "asc" }
+    )
+  }
+
+  async function copy(id: string) {
+    try {
+      await navigator.clipboard.writeText(id)
+      toast.add({ title: t("common.copied"), type: "success" })
+    } catch {
+      toast.add({ title: t("status.error"), type: "error" })
+    }
+  }
 
   async function disconnect(ids: string[]) {
-    await Promise.all(
-      ids.map((id) => disconnectClient(id, preferenceRequest()))
-    )
-    setSelected([])
-    setConfirm(null)
-    query.reload()
-    toast.add({ title: t("action.disconnect"), type: "success" })
+    try {
+      await Promise.all(
+        ids.map((id) => disconnectClient(id, preferenceRequest()))
+      )
+      setSelected([])
+      setConfirm(null)
+      query.reload()
+      toast.add({ title: t("action.disconnect"), type: "success" })
+    } catch (error) {
+      toast.add({
+        title: error instanceof Error ? error.message : t("status.error"),
+        type: "error",
+      })
+    }
   }
+
+  const head = (label: string, key: SortKey, className?: string) => (
+    <TableHead
+      className={className}
+      aria-sort={
+        sort.key === key
+          ? sort.dir === "asc"
+            ? "ascending"
+            : "descending"
+          : "none"
+      }
+    >
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 hover:text-foreground"
+        onClick={() => sortBy(key)}
+      >
+        {label}
+        {sort.key === key ? (
+          sort.dir === "asc" ? (
+            <ArrowUpIcon className="size-3" />
+          ) : (
+            <ArrowDownIcon className="size-3" />
+          )
+        ) : null}
+      </button>
+    </TableHead>
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -127,6 +218,24 @@ export function ClientsPage() {
           <ToggleGroupItem value="4">3.1.1</ToggleGroupItem>
           <ToggleGroupItem value="5">5.0</ToggleGroupItem>
         </ToggleGroup>
+        <ToggleGroup
+          variant="outline"
+          spacing={2}
+          value={[String(pageSize)]}
+          onValueChange={(values) => {
+            const next = Number(values[0])
+            if ((PAGE_SIZES as readonly number[]).includes(next)) {
+              setPage(1)
+              setPageSize(next as (typeof PAGE_SIZES)[number])
+            }
+          }}
+        >
+          {PAGE_SIZES.map((size) => (
+            <ToggleGroupItem key={size} value={String(size)}>
+              {t("common.pageSize", { count: size })}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
       <QueryState
         loading={query.loading && !query.data}
@@ -138,11 +247,13 @@ export function ClientsPage() {
           <TableHeader>
             <TableRow>
               <TableHead className="w-10" />
-              <TableHead>{t("clients.id")}</TableHead>
-              <TableHead>{t("clients.protocol")}</TableHead>
-              <TableHead>{t("clients.address")}</TableHead>
-              <TableHead>{t("clients.status")}</TableHead>
-              <TableHead>{t("clients.connectedAt")}</TableHead>
+              {head(t("clients.id"), "client_id")}
+              {head(t("clients.protocol"), "protocol_version")}
+              {head(t("clients.address"), "ip_address")}
+              {head(t("clients.status"), "connected")}
+              {head(t("clients.connectedAt"), "connected_at")}
+              <TableHead>{t("clients.username")}</TableHead>
+              <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -181,6 +292,17 @@ export function ClientsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>{client.connected_at ?? "—"}</TableCell>
+                <TableCell>{client.username ?? "—"}</TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("common.copy")}
+                    onClick={() => void copy(client.client_id)}
+                  >
+                    <CopyIcon />
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

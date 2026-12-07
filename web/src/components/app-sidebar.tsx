@@ -21,21 +21,17 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import type { MessageKey } from "@/lib/i18n"
+import { isActivePath, NAV_ITEMS } from "@/lib/nav"
 import { useI18n } from "@/lib/use-i18n"
 
-const items: {
-  to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | "/settings"
-  key: MessageKey
-  icon: typeof UsersIcon
-}[] = [
-  { to: "/", key: "nav.dashboard", icon: LayoutDashboardIcon },
-  { to: "/clients", key: "nav.clients", icon: UsersIcon },
-  { to: "/topics", key: "nav.topics", icon: WaypointsIcon },
-  { to: "/subscriptions", key: "nav.subscriptions", icon: RadioIcon },
-  { to: "/rules", key: "nav.rules", icon: ScrollTextIcon },
-  { to: "/settings", key: "nav.settings", icon: SettingsIcon },
-]
+const icons = {
+  "/": LayoutDashboardIcon,
+  "/clients": UsersIcon,
+  "/topics": WaypointsIcon,
+  "/subscriptions": RadioIcon,
+  "/rules": ScrollTextIcon,
+  "/settings": SettingsIcon,
+} as const
 
 export function AppSidebar() {
   const { t } = useI18n()
@@ -53,17 +49,13 @@ export function AppSidebar() {
           <SidebarGroupLabel>{t("app.name")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map((item) => {
-                const Icon = item.icon
-                const active =
-                  item.to === "/"
-                    ? pathname === "/"
-                    : pathname.startsWith(item.to)
+              {NAV_ITEMS.map((item) => {
+                const Icon = icons[item.to]
                 return (
                   <SidebarMenuItem key={item.to}>
                     <SidebarMenuButton
                       render={<Link to={item.to} />}
-                      isActive={active}
+                      isActive={isActivePath(item.to, pathname)}
                     >
                       <Icon />
                       <span>{t(item.key)}</span>

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react"
-import { Link, useParams } from "@tanstack/react-router"
+import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { CopyIcon } from "lucide-react"
 
 import { PageHeader, QueryState } from "@/components/page"
 import {
@@ -16,6 +17,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
   Table,
   TableBody,
   TableCell,
@@ -24,18 +31,25 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { disconnectClient, getClient, listSubscriptions } from "@/lib/api"
-import { protocolLabel } from "@/lib/format"
+import {
+  ApiError,
+  clearSession,
+  disconnectClient,
+  getClient,
+  listSubscriptions,
+} from "@/lib/api"
+import { formatNumber, protocolLabel } from "@/lib/format"
 import { useI18n } from "@/lib/use-i18n"
 import { useLoad } from "@/lib/use-load"
 import { preferenceRequest, usePreferences } from "@/stores/preferences"
 
 export function ClientPage() {
   const { clientId } = useParams({ from: "/clients/$clientId" })
-  const { t } = useI18n()
+  const navigate = useNavigate()
+  const { locale, t } = useI18n()
   const apiBase = usePreferences((state) => state.apiBase)
   const token = usePreferences((state) => state.token)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<"disconnect" | "clear" | null>(null)
   const load = useCallback(async () => {
     const options = { apiBase, token }
     const [client, subscriptions] = await Promise.all([
@@ -51,6 +65,60 @@ export function ClientPage() {
   }, [apiBase, token, clientId])
   const query = useLoad(load)
   const client = query.data?.client
+  const notFound = query.error instanceof ApiError && query.error.status === 404
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(clientId)
+      toast.add({ title: t("common.copied"), type: "success" })
+    } catch {
+      toast.add({ title: t("status.error"), type: "error" })
+    }
+  }
+
+  async function disconnect() {
+    try {
+      await disconnectClient(clientId, preferenceRequest())
+      toast.add({ title: t("action.disconnect"), type: "success" })
+      setConfirm(null)
+      query.reload()
+    } catch (error) {
+      toast.add({
+        title: error instanceof Error ? error.message : t("status.error"),
+        type: "error",
+      })
+    }
+  }
+
+  async function clear() {
+    try {
+      await clearSession(clientId, preferenceRequest())
+      toast.add({ title: t("clients.cleared"), type: "success" })
+      setConfirm(null)
+      void navigate({ to: "/clients" })
+    } catch (error) {
+      toast.add({
+        title: error instanceof Error ? error.message : t("status.error"),
+        type: "error",
+      })
+      setConfirm(null)
+    }
+  }
+
+  if (notFound) {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader title={clientId} description={t("clients.detail")} />
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t("clients.notFound")}</EmptyTitle>
+            <EmptyDescription>{t("clients.notFoundBody")}</EmptyDescription>
+          </EmptyHeader>
+          <Button render={<Link to="/clients" />}>{t("nav.clients")}</Button>
+        </Empty>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -61,15 +129,26 @@ export function ClientPage() {
           <div className="flex gap-2">
             <Button
               variant="outline"
+              size="icon-sm"
+              aria-label={t("common.copy")}
+              onClick={() => void copy()}
+            >
+              <CopyIcon />
+            </Button>
+            <Button
+              variant="outline"
               render={<Link to="/clients" />}
               nativeButton={false}
             >
               {t("nav.clients")}
             </Button>
+            <Button variant="outline" onClick={() => setConfirm("clear")}>
+              {t("clients.clearSession")}
+            </Button>
             <Button
               variant="destructive"
               disabled={!client?.connected}
-              onClick={() => setConfirm(true)}
+              onClick={() => setConfirm("disconnect")}
             >
               {t("action.disconnect")}
             </Button>
@@ -99,9 +178,11 @@ export function ClientPage() {
                 <Row
                   label={t("clients.status")}
                   value={
-                    client.connected
-                      ? t("clients.online")
-                      : t("clients.offline")
+                    <Badge variant={client.connected ? "secondary" : "outline"}>
+                      {client.connected
+                        ? t("clients.online")
+                        : t("clients.offline")}
+                    </Badge>
                   }
                 />
                 <Row
@@ -129,6 +210,28 @@ export function ClientPage() {
               </CardContent>
             </Card>
             <Card>
+              <CardHeader>
+                <CardTitle>{t("clients.queues")}</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2 text-sm">
+                <Row
+                  label={t("clients.queued")}
+                  value={formatNumber(client.queued_messages, locale)}
+                />
+                <Row
+                  label={t("clients.inflight")}
+                  value={formatNumber(client.inflight_messages, locale)}
+                />
+                <Row
+                  label={t("clients.subscriptions")}
+                  value={formatNumber(
+                    query.data?.subscriptions.length ?? 0,
+                    locale
+                  )}
+                />
+              </CardContent>
+            </Card>
+            <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>{t("clients.subscriptions")}</CardTitle>
               </CardHeader>
@@ -164,32 +267,36 @@ export function ClientPage() {
           </div>
         ) : null}
       </QueryState>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialog
+        open={confirm !== null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("clients.confirmDisconnect")}
+              {confirm === "clear"
+                ? t("clients.clearTitle")
+                : t("clients.confirmDisconnect")}
             </AlertDialogTitle>
-            <AlertDialogDescription>{clientId}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {confirm === "clear" ? t("clients.clearBody") : clientId}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                void disconnectClient(clientId, preferenceRequest()).then(
-                  () => {
-                    toast.add({
-                      title: t("action.disconnect"),
-                      type: "success",
-                    })
-                    setConfirm(false)
-                    query.reload()
-                  }
-                )
+                if (confirm === "clear") {
+                  void clear()
+                } else if (confirm === "disconnect") {
+                  void disconnect()
+                }
               }}
             >
-              {t("action.disconnect")}
+              {confirm === "clear"
+                ? t("clients.clearSession")
+                : t("action.disconnect")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -198,11 +305,11 @@ export function ClientPage() {
   )
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-muted-foreground">{label}</span>
-      <span>{value}</span>
+      <span className="flex items-center">{value}</span>
     </div>
   )
 }

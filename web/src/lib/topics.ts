@@ -5,6 +5,7 @@ export interface TopicNode {
   path: string
   subscribers: number | null
   retained: boolean
+  messages: number | null
   children: TopicNode[]
 }
 
@@ -28,6 +29,7 @@ export function buildTopicTree(topics: TopicRecord[]): TopicNode[] {
           path,
           subscribers: null,
           retained: false,
+          messages: null,
           children: [],
         }
         siblings.push(node)
@@ -35,9 +37,24 @@ export function buildTopicTree(topics: TopicRecord[]): TopicNode[] {
       if (index === levels.length - 1) {
         node.subscribers = topic.subscribers
         node.retained = topic.retained
+        node.messages = topic.messages ?? 0
       }
       siblings = node.children
     })
   }
   return roots
+}
+
+export function collectBranchPaths(nodes: TopicNode[]): string[] {
+  const paths: string[] = []
+  const walk = (list: TopicNode[]) => {
+    for (const node of list) {
+      if (node.children.length > 0) {
+        paths.push(node.path)
+        walk(node.children)
+      }
+    }
+  }
+  walk(nodes)
+  return paths
 }

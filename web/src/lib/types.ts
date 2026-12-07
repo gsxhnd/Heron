@@ -1,3 +1,11 @@
+export interface ResourceUsage {
+  process_cpu_percent: number
+  process_memory_bytes: number
+  host_cpu_percent: number
+  host_memory_used_bytes: number
+  host_memory_total_bytes: number
+}
+
 export interface ClientRecord {
   client_id: string
   protocol_version: number
@@ -8,6 +16,8 @@ export interface ClientRecord {
   keep_alive: number
   clean_start: boolean
   session_expiry: number | null
+  queued_messages: number
+  inflight_messages: number
 }
 
 export interface ClientPage {
@@ -21,12 +31,14 @@ export interface TopicRecord {
   topic: string
   subscribers: number
   retained: boolean
+  messages: number
 }
 
 export interface TopicDetail {
   topic: string
   subscribers: number
   retained: boolean
+  messages: number
   payload_text: string | null
   payload_hex: string | null
   qos: number | null
@@ -44,6 +56,27 @@ export interface StatusRecord {
   messages_received: number
   messages_sent: number
   sessions?: number
+  resources?: ResourceUsage
+}
+
+export interface ListenerInfo {
+  kind: string
+  bind: string
+}
+
+export interface BrokerLimits {
+  max_queued_messages: number
+  receive_maximum: number
+  max_packet_size: number
+}
+
+export interface BrokerInfo {
+  version: string
+  storage: string
+  authentication: boolean
+  acl: boolean
+  listeners: ListenerInfo[]
+  limits: BrokerLimits
 }
 
 export interface RuleRecord {
@@ -85,13 +118,19 @@ export interface Snapshot {
   send_per_sec: number
   topics: number
   subscriptions: number
+  resources?: ResourceUsage
 }
 
-export interface ClientNotice {
+export interface ClientEvent {
   type: "client"
   action: "connected" | "disconnected"
   client_id: string
   protocol_version?: number
+}
+
+export interface ClientNotice extends ClientEvent {
+  id: number
+  at: number
 }
 
 export interface Sample {
@@ -99,4 +138,8 @@ export interface Sample {
   connections: number
   receivePerSec: number
   sendPerSec: number
+  processCpu?: number
+  hostCpu?: number
+  processMemory?: number
+  hostMemoryUsed?: number
 }

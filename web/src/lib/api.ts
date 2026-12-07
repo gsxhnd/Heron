@@ -1,5 +1,6 @@
 import { apiUrl } from "./events.ts"
 import type {
+  BrokerInfo,
   ClientPage,
   ClientRecord,
   RuleInput,
@@ -125,6 +126,20 @@ export async function disconnectClient(
     ...options,
     method: "DELETE",
   })
+}
+
+export async function clearSession(
+  clientId: string,
+  options: RequestOptions
+): Promise<void> {
+  await apiRequest(`/api/v1/clients/${encodeURIComponent(clientId)}/session`, {
+    ...options,
+    method: "DELETE",
+  })
+}
+
+export async function systemInfo(options: RequestOptions): Promise<BrokerInfo> {
+  return apiRequest<BrokerInfo>("/api/v1/system/info", options)
 }
 
 export async function listTopics(

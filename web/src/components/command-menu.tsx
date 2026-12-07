@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
+import { MoonIcon, RefreshCwIcon, SunIcon } from "lucide-react"
 
 import {
   Command,
@@ -10,24 +11,14 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import type { MessageKey } from "@/lib/i18n"
+import { useTheme } from "@/components/theme-provider"
+import { NAV_ITEMS } from "@/lib/nav"
 import { useI18n } from "@/lib/use-i18n"
-
-const destinations: {
-  to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | "/settings"
-  key: MessageKey
-}[] = [
-  { to: "/", key: "nav.dashboard" },
-  { to: "/clients", key: "nav.clients" },
-  { to: "/topics", key: "nav.topics" },
-  { to: "/subscriptions", key: "nav.subscriptions" },
-  { to: "/rules", key: "nav.rules" },
-  { to: "/settings", key: "nav.settings" },
-]
 
 export function CommandMenu() {
   const { t } = useI18n()
   const navigate = useNavigate()
+  const { theme, setTheme } = useTheme()
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -45,6 +36,8 @@ export function CommandMenu() {
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
+  const close = () => setOpen(false)
+
   return (
     <CommandDialog
       open={open}
@@ -56,19 +49,39 @@ export function CommandMenu() {
         <CommandInput placeholder={t("command.placeholder")} />
         <CommandList>
           <CommandEmpty>{t("command.empty")}</CommandEmpty>
-          <CommandGroup>
-            {destinations.map((item) => (
+          <CommandGroup heading={t("command.pages")}>
+            {NAV_ITEMS.map((item) => (
               <CommandItem
                 key={item.to}
                 value={t(item.key)}
                 onSelect={() => {
-                  setOpen(false)
+                  close()
                   void navigate({ to: item.to })
                 }}
               >
                 {t(item.key)}
               </CommandItem>
             ))}
+          </CommandGroup>
+          <CommandGroup heading={t("command.actions")}>
+            <CommandItem
+              onSelect={() => {
+                close()
+                window.dispatchEvent(new Event("heron:refresh"))
+              }}
+            >
+              <RefreshCwIcon />
+              {t("command.refresh")}
+            </CommandItem>
+            <CommandItem
+              onSelect={() => {
+                close()
+                setTheme(theme === "dark" ? "light" : "dark")
+              }}
+            >
+              {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+              {t("command.toggleTheme")}
+            </CommandItem>
           </CommandGroup>
         </CommandList>
       </Command>

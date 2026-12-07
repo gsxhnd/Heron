@@ -1,4 +1,4 @@
-import type { ClientNotice, Snapshot } from "./types.ts"
+import type { ClientEvent, ResourceUsage, Snapshot } from "./types.ts"
 
 function numberField(value: unknown, key: string): number | null {
   if (typeof value !== "object" || value === null || !(key in value)) {
@@ -14,6 +14,46 @@ function stringField(value: unknown, key: string): string | null {
   }
   const field = (value as Record<string, unknown>)[key]
   return typeof field === "string" ? field : null
+}
+
+function objectField(
+  value: unknown,
+  key: string
+): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || !(key in value)) {
+    return null
+  }
+  const field = (value as Record<string, unknown>)[key]
+  return typeof field === "object" && field !== null
+    ? (field as Record<string, unknown>)
+    : null
+}
+
+/** Parse the optional `resources` block; older brokers do not send it. */
+function parseResources(value: unknown): ResourceUsage | undefined {
+  const block = objectField(value, "resources")
+  if (!block) {
+    return undefined
+  }
+  const fields = [
+    numberField(block, "process_cpu_percent"),
+    numberField(block, "process_memory_bytes"),
+    numberField(block, "host_cpu_percent"),
+    numberField(block, "host_memory_used_bytes"),
+    numberField(block, "host_memory_total_bytes"),
+  ]
+  if (fields.some((field) => field === null)) {
+    return undefined
+  }
+  const [processCpu, processMemory, hostCpu, hostMemoryUsed, hostMemoryTotal] =
+    fields as number[]
+  return {
+    process_cpu_percent: processCpu,
+    process_memory_bytes: processMemory,
+    host_cpu_percent: hostCpu,
+    host_memory_used_bytes: hostMemoryUsed,
+    host_memory_total_bytes: hostMemoryTotal,
+  }
 }
 
 export function parseSnapshot(value: unknown): Snapshot | null {
@@ -42,6 +82,7 @@ export function parseSnapshot(value: unknown): Snapshot | null {
   ) {
     return null
   }
+  const resources = parseResources(value)
   return {
     type: "snapshot",
     uptime,
@@ -53,10 +94,11 @@ export function parseSnapshot(value: unknown): Snapshot | null {
     send_per_sec: sendPerSec,
     topics,
     subscriptions,
+    ...(resources ? { resources } : {}),
   }
 }
 
-export function parseClientNotice(value: unknown): ClientNotice | null {
+export function parseClientNotice(value: unknown): ClientEvent | null {
   if (stringField(value, "type") !== "client") {
     return null
   }
