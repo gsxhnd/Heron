@@ -20,6 +20,17 @@ pub struct MatchedSub {
     pub retain_as_published: bool,
 }
 
+/// One subscription filter with its subscriber count and traffic counter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterSnapshot {
+    /// Topic filter, may contain `+` and `#`.
+    pub filter: String,
+    /// Clients whose subscription filter is exactly `filter`.
+    pub subscribers: usize,
+    /// Publications matched by `filter` since the broker opened.
+    pub messages: u64,
+}
+
 /// Retained application message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retained {
@@ -35,6 +46,8 @@ pub struct Retained {
 struct Node {
     children: HashMap<String, Node>,
     subs: HashMap<String, SubOpts>,
+    /// Publications that reached this node's subscribers.
+    messages: u64,
 }
 
 /// Subscription index plus retained messages.
@@ -95,15 +108,16 @@ impl TopicTree {
         walk(&mut self.root, client_id);
     }
 
-    /// Subscribers whose filters match `topic`.
+    /// Subscribers whose filters match `topic`, bumping the traffic counter of
+    /// every filter that matched.
     ///
     /// Overlapping filters for the same client collapse into one match at the
     /// highest QoS.
-    pub fn match_topic(&self, topic: &str) -> Vec<MatchedSub> {
+    pub fn match_topic(&mut self, topic: &str) -> Vec<MatchedSub> {
         let levels: Vec<&str> = topic.split('/').collect();
         let dollar = levels.first().is_some_and(|level| level.starts_with('$'));
         let mut found: HashMap<String, MatchedSub> = HashMap::new();
-        walk_match(&self.root, &levels, dollar, true, &mut found);
+        walk_match(&mut self.root, &levels, dollar, true, &mut found);
         found.into_values().collect()
     }
 
@@ -124,8 +138,8 @@ impl TopicTree {
         }
     }
 
-    /// Subscription filters and how many clients hold each one.
-    pub fn subscription_filters(&self) -> Vec<(String, usize)> {
+    /// Subscription filters with their subscriber counts and traffic counters.
+    pub fn subscription_filters(&self) -> Vec<FilterSnapshot> {
         let mut found = Vec::new();
         collect_filters(&self.root, String::new(), &mut found);
         found
@@ -153,9 +167,13 @@ impl TopicTree {
     }
 }
 
-fn collect_filters(node: &Node, prefix: String, found: &mut Vec<(String, usize)>) {
+fn collect_filters(node: &Node, prefix: String, found: &mut Vec<FilterSnapshot>) {
     if !prefix.is_empty() && !node.subs.is_empty() {
-        found.push((prefix.clone(), node.subs.len()));
+        found.push(FilterSnapshot {
+            filter: prefix.clone(),
+            subscribers: node.subs.len(),
+            messages: node.messages,
+        });
     }
     for (name, child) in &node.children {
         let next = if prefix.is_empty() {
@@ -168,7 +186,7 @@ fn collect_filters(node: &Node, prefix: String, found: &mut Vec<(String, usize)>
 }
 
 fn walk_match(
-    node: &Node,
+    node: &mut Node,
     levels: &[&str],
     dollar: bool,
     at_root: bool,
@@ -176,27 +194,29 @@ fn walk_match(
 ) {
     if levels.is_empty() {
         absorb(node, found);
-        if let Some(hash) = node.children.get("#") {
+        if let Some(hash) = node.children.get_mut("#") {
             absorb(hash, found);
         }
         return;
     }
 
-    if let Some(child) = node.children.get(levels[0]) {
+    if let Some(child) = node.children.get_mut(levels[0]) {
         walk_match(child, &levels[1..], dollar, false, found);
     }
     if at_root && dollar {
         return;
     }
-    if let Some(plus) = node.children.get("+") {
+    if let Some(plus) = node.children.get_mut("+") {
         walk_match(plus, &levels[1..], dollar, false, found);
     }
-    if let Some(hash) = node.children.get("#") {
+    if let Some(hash) = node.children.get_mut("#") {
         absorb(hash, found);
     }
 }
 
-fn absorb(node: &Node, found: &mut HashMap<String, MatchedSub>) {
+/// Record one matched publication and merge the node's subscribers into `found`.
+fn absorb(node: &mut Node, found: &mut HashMap<String, MatchedSub>) {
+    node.messages = node.messages.saturating_add(1);
     for (client_id, opts) in &node.subs {
         found
             .entry(client_id.clone())
@@ -331,6 +351,26 @@ mod tests {
         assert!(!matches[0].no_local);
         assert!(matches[0].retain_as_published);
         assert_eq!(matches[1].qos, QoS::AtMostOnce);
+    }
+
+    #[test]
+    fn match_topic_should_count_one_message_per_matching_filter() {
+        let mut tree = TopicTree::new();
+        tree.subscribe("c1", "sport/#", SubOpts::v4(QoS::AtMostOnce));
+        tree.subscribe("c2", "sport/tennis", SubOpts::v4(QoS::AtMostOnce));
+        tree.subscribe("c3", "other/tennis", SubOpts::v4(QoS::AtMostOnce));
+
+        tree.match_topic("sport/tennis");
+        tree.match_topic("sport/tennis/player");
+
+        let mut filters = tree.subscription_filters();
+        filters.sort_by(|left, right| left.filter.cmp(&right.filter));
+        assert_eq!(filters[0].filter, "other/tennis");
+        assert_eq!(filters[0].messages, 0);
+        assert_eq!(filters[1].filter, "sport/#");
+        assert_eq!(filters[1].messages, 2);
+        assert_eq!(filters[2].filter, "sport/tennis");
+        assert_eq!(filters[2].messages, 1);
     }
 
     #[test]

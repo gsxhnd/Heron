@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::Parser;
-use heron_api::ApiServer;
+use heron_api::{ApiServer, BrokerInfo, ListenerInfo};
 use heron_auth::{
     AclAction, AclAuthorizer, AclRule, Authenticator, Authorizer, BuiltInAuthenticator,
     CertificatePolicy,
@@ -269,7 +269,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if token.is_none() {
             tracing::warn!("管理 API 未配置 bearer token，接口在本机以外也可匿名访问");
         }
-        let api = ApiServer::bind(broker.clone(), engine.clone(), addr, token).await?;
+        let auth = file.auth.as_ref();
+        let mut listeners = Vec::new();
+        for (kind, bound) in [
+            ("tcp", server.tcp_addr()),
+            ("websocket", server.websocket_addr()),
+            ("mqtts", server.mqtts_addr()),
+            ("wss", server.wss_addr()),
+        ] {
+            if let Some(bound) = bound {
+                listeners.push(ListenerInfo {
+                    kind: kind.to_owned(),
+                    bind: bound.to_string(),
+                });
+            }
+        }
+        listeners.push(ListenerInfo {
+            kind: "api".to_owned(),
+            bind: addr.to_string(),
+        });
+        let info = BrokerInfo {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            storage: file.storage.kind.clone(),
+            authentication: auth.is_some(),
+            acl: auth.is_some_and(|auth| {
+                !auth.acl.is_empty() || auth.acl_default.as_deref() == Some("deny")
+            }),
+            listeners,
+        };
+        let api = ApiServer::bind(broker.clone(), engine.clone(), addr, token, info).await?;
         let bound = api.local_addr()?;
         tracing::info!(%bound, "管理 API 已启动");
         Some(api)

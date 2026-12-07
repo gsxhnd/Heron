@@ -5,6 +5,7 @@
 //! `Authorization` on a WebSocket, so this route also accepts `?token=`.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::State;
@@ -40,10 +41,11 @@ use crate::AppState;
 )]
 pub(crate) async fn events(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
     let broker = state.broker.clone();
-    ws.on_upgrade(move |socket| stream_events(socket, broker))
+    let resources = Arc::clone(&state.resources);
+    ws.on_upgrade(move |socket| stream_events(socket, broker, resources))
 }
 
-async fn stream_events(mut socket: WebSocket, broker: Broker) {
+async fn stream_events(mut socket: WebSocket, broker: Broker, resources: Arc<crate::Resources>) {
     let mut interval = tokio::time::interval(Duration::from_secs(1));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut previous: Option<Counters> = None;
@@ -80,6 +82,7 @@ async fn stream_events(mut socket: WebSocket, broker: Broker) {
             "send_per_sec": send_per_sec,
             "topics": broker.list_topics().len(),
             "subscriptions": broker.list_subscriptions().len(),
+            "resources": resources.usage(),
         });
         if send_json(&mut socket, &snapshot).await.is_err() {
             break;

@@ -13,6 +13,8 @@ mod rules;
 
 use std::future::Future;
 use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::Router;
@@ -20,20 +22,139 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{delete, get, put};
 use bytes::Bytes;
 use chrono::{DateTime, SecondsFormat};
 use heron_core::{Broker, ClientSnapshot, IncomingPublish, PublishError, QoS};
 use heron_rules::RuleEngine;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sysinfo::{MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessesToUpdate, System};
 use utoipa::{IntoParams, OpenApi, ToSchema};
+
+/// Static facts about this broker process, reported by `GET /api/v1/system/info`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct BrokerInfo {
+    /// Broker version.
+    pub version: String,
+    /// Durable storage kind: `memory` or `postgres`.
+    pub storage: String,
+    /// True when the process installed an authenticator. Whether anonymous
+    /// clients are accepted then depends on that authenticator's configuration.
+    pub authentication: bool,
+    /// True when topic access is restricted by ACL rules.
+    pub acl: bool,
+    /// Listeners bound by this process.
+    pub listeners: Vec<ListenerInfo>,
+}
+
+/// One listener bound by the broker process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ListenerInfo {
+    /// `tcp`, `websocket`, `mqtts`, `wss` or `api`.
+    pub kind: String,
+    /// Socket address the listener is bound to.
+    pub bind: String,
+}
+
+/// Host and process resource usage.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct ResourceUsage {
+    /// CPU used by the broker process, as a percentage of one core.
+    pub process_cpu_percent: f64,
+    /// Resident memory of the broker process, in bytes.
+    pub process_memory_bytes: u64,
+    /// CPU used across the whole host, as a percentage.
+    pub host_cpu_percent: f64,
+    /// Memory in use across the whole host, in bytes.
+    pub host_memory_used_bytes: u64,
+    /// Total memory of the host, in bytes.
+    pub host_memory_total_bytes: u64,
+}
+
+/// Samples [`ResourceUsage`] through sysinfo.
+///
+/// CPU percentages are computed between two refreshes, so they are only
+/// meaningful once at least [`MINIMUM_CPU_UPDATE_INTERVAL`] has passed since the
+/// previous one. [`ApiServer::serve`] refreshes once a second from a background
+/// task; callers that arrive early refresh synchronously instead of reading a
+/// never-sampled `System`.
+#[derive(Debug)]
+struct Resources {
+    /// `None` when sysinfo could not initialise on this host; usage then reads as zero.
+    inner: Mutex<Option<(System, Option<Instant>)>>,
+}
+
+impl Resources {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(System::new().ok().map(|system| (system, None))),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(System, Option<Instant>)>> {
+        match self.inner.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+
+    /// Refresh unless the last sample is still fresh.
+    fn refresh(&self) {
+        let mut guard = self.lock();
+        let Some((system, last)) = guard.as_mut() else {
+            return;
+        };
+        if last.is_some_and(|at| at.elapsed() < MINIMUM_CPU_UPDATE_INTERVAL) {
+            return;
+        }
+        system.refresh_cpu_all();
+        system.refresh_memory();
+        let pid = Pid::from_u32(std::process::id());
+        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+        *last = Some(Instant::now());
+    }
+
+    /// Keep the samples fresh for one-second readings.
+    async fn run(self: Arc<Self>) {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            self.refresh();
+        }
+    }
+
+    fn usage(&self) -> ResourceUsage {
+        self.refresh();
+        let guard = self.lock();
+        let Some((system, _)) = guard.as_ref() else {
+            return ResourceUsage {
+                process_cpu_percent: 0.0,
+                process_memory_bytes: 0,
+                host_cpu_percent: 0.0,
+                host_memory_used_bytes: 0,
+                host_memory_total_bytes: 0,
+            };
+        };
+        let process = system.process(Pid::from_u32(std::process::id()));
+        ResourceUsage {
+            process_cpu_percent: process.map_or(0.0, |process| f64::from(process.cpu_usage())),
+            process_memory_bytes: process.map_or(0, sysinfo::Process::memory),
+            host_cpu_percent: f64::from(system.global_cpu_usage()),
+            host_memory_used_bytes: system.used_memory(),
+            host_memory_total_bytes: system.total_memory(),
+        }
+    }
+}
 
 /// HTTP listener for the management API.
 pub struct ApiServer {
     broker: Broker,
     engine: RuleEngine,
     token: Option<String>,
+    info: BrokerInfo,
+    resources: Arc<Resources>,
     listener: tokio::net::TcpListener,
 }
 
@@ -41,18 +162,22 @@ impl ApiServer {
     /// Bind `addr`. `token` is the bearer secret; `None` leaves the API open.
     ///
     /// The rule engine is supplied by the caller so hooks stay installed even when
-    /// the API itself is disabled.
+    /// the API itself is disabled. `info` describes the process for
+    /// `GET /api/v1/system/info`.
     pub async fn bind(
         broker: Broker,
         engine: RuleEngine,
         addr: SocketAddr,
         token: Option<String>,
+        info: BrokerInfo,
     ) -> std::io::Result<Self> {
         let listener = tokio::net::TcpListener::bind(addr).await?;
         Ok(Self {
             broker,
             engine,
             token,
+            info,
+            resources: Arc::new(Resources::new()),
             listener,
         })
     }
@@ -67,7 +192,14 @@ impl ApiServer {
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> std::io::Result<()> {
-        let app = router(self.broker, self.engine, self.token);
+        let app = build_router(
+            self.broker,
+            self.engine,
+            self.token,
+            self.info,
+            Arc::clone(&self.resources),
+        );
+        tokio::spawn(Arc::clone(&self.resources).run());
         axum::serve(self.listener, app)
             .with_graceful_shutdown(shutdown)
             .await
@@ -78,11 +210,28 @@ impl ApiServer {
 ///
 /// The engine must already be installed on the broker (`install_hooks`) by the
 /// owner; the router only exposes its CRUD API.
-pub fn router(broker: Broker, engine: RuleEngine, token: Option<String>) -> Router {
+pub fn router(
+    broker: Broker,
+    engine: RuleEngine,
+    token: Option<String>,
+    info: BrokerInfo,
+) -> Router {
+    build_router(broker, engine, token, info, Arc::new(Resources::new()))
+}
+
+fn build_router(
+    broker: Broker,
+    engine: RuleEngine,
+    token: Option<String>,
+    info: BrokerInfo,
+    resources: Arc<Resources>,
+) -> Router {
     let state = AppState {
         broker,
         token,
         rules: engine,
+        info,
+        resources,
     };
     let protected = Router::new()
         .route("/metrics", get(metrics))
@@ -90,6 +239,10 @@ pub fn router(broker: Broker, engine: RuleEngine, token: Option<String>) -> Rout
         .route(
             "/api/v1/clients/{client_id}",
             get(get_client).delete(delete_client),
+        )
+        .route(
+            "/api/v1/clients/{client_id}/session",
+            delete(clear_client_session),
         )
         .route("/api/v1/topics", get(list_topics))
         .route("/api/v1/topics/{*path}", get(get_topic).post(publish_topic))
@@ -103,6 +256,7 @@ pub fn router(broker: Broker, engine: RuleEngine, token: Option<String>) -> Rout
             put(rules::update_rule).delete(rules::delete_rule),
         )
         .route("/api/v1/system/status", get(system_status))
+        .route("/api/v1/system/info", get(system_info))
         .route("/api/v1/events", get(events::events))
         .route("/api/v1/openapi.json", get(openapi_json))
         .route_layer(middleware::from_fn_with_state(
@@ -125,6 +279,8 @@ pub(crate) struct AppState {
     pub(crate) broker: Broker,
     pub(crate) token: Option<String>,
     pub(crate) rules: RuleEngine,
+    pub(crate) info: BrokerInfo,
+    pub(crate) resources: Arc<Resources>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -256,11 +412,40 @@ async fn metrics(State(state): State<AppState>) -> Response {
 )]
 async fn system_status(State(state): State<AppState>) -> Json<Value> {
     let status = state.broker.status();
+    let usage = state.resources.usage();
     Json(json!({
         "uptime": status.uptime_secs,
         "connections": status.connections,
+        "sessions": status.sessions,
         "messages_received": status.messages_received,
         "messages_sent": status.messages_sent,
+        "resources": usage,
+    }))
+}
+
+/// Static facts about the process plus the limits the broker enforces.
+#[utoipa::path(
+    get,
+    path = "/api/v1/system/info",
+    tag = "system",
+    responses(
+        (status = 200, description = "Broker version, listeners, storage, security and limits", body = openapi::SystemInfo),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+    ),
+)]
+async fn system_info(State(state): State<AppState>) -> Json<Value> {
+    let config = state.broker.config();
+    Json(json!({
+        "version": state.info.version,
+        "storage": state.info.storage,
+        "authentication": state.info.authentication,
+        "acl": state.info.acl,
+        "listeners": state.info.listeners,
+        "limits": {
+            "max_queued_messages": config.max_queued_messages,
+            "receive_maximum": config.receive_maximum,
+            "max_packet_size": config.max_packet_size,
+        },
     }))
 }
 
@@ -343,6 +528,41 @@ async fn delete_client(State(state): State<AppState>, Path(client_id): Path<Stri
     .into_response()
 }
 
+/// Forget a session: subscriptions, queued and inflight messages and any will.
+///
+/// A connected client is disconnected first. Offline sessions answer 404 to
+/// `DELETE /api/v1/clients/{client_id}` but are still cleared here.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/clients/{client_id}/session",
+    tag = "clients",
+    params(("client_id", description = "Client identifier from CONNECT")),
+    responses(
+        (status = 200, description = "Session cleared", body = openapi::SessionClearedEnvelope),
+        (status = 401, description = "Bearer token missing or invalid", body = openapi::ApiErrorResponse),
+        (status = 404, description = "No such session", body = openapi::ApiErrorResponse),
+        (status = 500, description = "The clear could not be persisted", body = openapi::ApiErrorResponse),
+    ),
+)]
+async fn clear_client_session(
+    State(state): State<AppState>,
+    Path(client_id): Path<String>,
+) -> Response {
+    match state.broker.clear_session(&client_id).await {
+        Ok(true) => Json(json!({
+            "data": { "client_id": client_id, "cleared": true },
+            "error": null,
+        }))
+        .into_response(),
+        Ok(false) => error_response(StatusCode::NOT_FOUND, "not_found", "resource not found"),
+        Err(_) => error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "session cleared but storage write failed",
+        ),
+    }
+}
+
 /// Topic detail, including the retained payload when one is stored.
 #[utoipa::path(
     get,
@@ -382,6 +602,7 @@ async fn get_topic(State(state): State<AppState>, Path(path): Path<String>) -> R
             "topic": topic.topic,
             "subscribers": topic.subscribers,
             "retained": topic.retained,
+            "messages": topic.messages,
             "payload_text": payload_text,
             "payload_hex": payload_hex,
             "qos": qos,
@@ -411,6 +632,7 @@ async fn list_topics(State(state): State<AppState>) -> Json<Value> {
                 "topic": topic.topic,
                 "subscribers": topic.subscribers,
                 "retained": topic.retained,
+                "messages": topic.messages,
             })
         })
         .collect();
@@ -520,6 +742,8 @@ fn client_json(client: &ClientSnapshot) -> Value {
         "keep_alive": client.keep_alive,
         "clean_start": client.clean_start,
         "session_expiry": client.session_expiry,
+        "queued_messages": client.queued_messages,
+        "inflight_messages": client.inflight_messages,
     })
 }
 

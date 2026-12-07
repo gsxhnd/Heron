@@ -72,12 +72,13 @@
 ### 客户端管理
 
 ```http
-GET    /clients              # 列表 (支持 page, page_size, connected, client_id, protocol 参数)
-GET    /clients/{client_id}  # 详情
-DELETE /clients/{client_id}  # 断开连接
+GET    /clients                      # 列表 (支持 page, page_size, connected, client_id, protocol 参数)
+GET    /clients/{client_id}          # 详情
+DELETE /clients/{client_id}          # 断开连接
+DELETE /clients/{client_id}/session  # 清除会话（含订阅、排队/飞行中消息及持久会话记录）
 ```
 
-详情额外包含 `keep_alive`、`clean_start` 和 `session_expiry`。
+详情额外包含 `keep_alive`、`clean_start`、`session_expiry`、`queued_messages` 和 `inflight_messages`。
 
 响应示例:
 
@@ -122,7 +123,8 @@ POST /topics/{topic}/publish    # 发布消息
 
 ```http
 GET /subscriptions       # 订阅列表
-GET /system/status       # 系统状态
+GET /system/status       # 系统状态（含连接数、会话数、收发计数与进程/主机 CPU 和内存）
+GET /system/info         # Broker 版本、存储类型、认证/ACL 状态、监听器与会话限制
 GET /system/health       # 健康检查（不鉴权）
 GET /health              # 健康检查（根路径，不鉴权）
 GET /metrics             # Prometheus 指标 (根路径)
@@ -134,8 +136,16 @@ GET /metrics             # Prometheus 指标 (根路径)
 {
   "uptime": 3600,
   "connections": 1000,
+  "sessions": 1200,
   "messages_received": 50000,
-  "messages_sent": 48000
+  "messages_sent": 48000,
+  "resources": {
+    "process_cpu_percent": 1.2,
+    "process_memory_bytes": 18874368,
+    "host_cpu_percent": 12.5,
+    "host_memory_used_bytes": 8589934592,
+    "host_memory_total_bytes": 17179869184
+  }
 }
 ```
 

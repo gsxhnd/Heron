@@ -29,6 +29,8 @@ use utoipa::{OpenApi, ToSchema};
         crate::list_clients,
         crate::get_client,
         crate::delete_client,
+        crate::clear_client_session,
+        crate::system_info,
         crate::list_topics,
         crate::get_topic,
         crate::publish_topic,
@@ -43,11 +45,18 @@ use utoipa::{OpenApi, ToSchema};
     components(schemas(
         Health,
         SystemStatus,
+        SystemInfo,
+        Limits,
+        crate::BrokerInfo,
+        crate::ListenerInfo,
+        crate::ResourceUsage,
         ClientDto,
         ClientsPage,
         ClientEnvelope,
         DisconnectedDto,
         DisconnectedEnvelope,
+        SessionClearedDto,
+        SessionClearedEnvelope,
         TopicDto,
         TopicDetail,
         TopicsEnvelope,
@@ -118,10 +127,42 @@ pub(crate) struct SystemStatus {
     pub uptime: u64,
     /// Sessions with a live connection.
     pub connections: u64,
+    /// Sessions resident in memory, including offline persistent sessions.
+    pub sessions: u64,
     /// PUBLISH packets accepted from clients and the management API.
     pub messages_received: u64,
     /// PUBLISH packets queued toward subscribers.
     pub messages_sent: u64,
+    /// Host and process resource usage.
+    pub resources: crate::ResourceUsage,
+}
+
+/// Response of `GET /api/v1/system/info`.
+#[derive(ToSchema)]
+pub(crate) struct SystemInfo {
+    /// Broker version.
+    pub version: String,
+    /// Durable storage kind: `memory` or `postgres`.
+    pub storage: String,
+    /// True when the process installed an authenticator.
+    pub authentication: bool,
+    /// True when topic access is restricted by ACL rules.
+    pub acl: bool,
+    /// Listeners bound by this process.
+    pub listeners: Vec<crate::ListenerInfo>,
+    /// Limits the broker applies to every session.
+    pub limits: Limits,
+}
+
+/// Session limits from `heron_core::BrokerConfig`.
+#[derive(ToSchema)]
+pub(crate) struct Limits {
+    /// Maximum QoS 0 plus unacked QoS 1/2 messages queued for one session.
+    pub max_queued_messages: usize,
+    /// Advertised server receive maximum.
+    pub receive_maximum: u16,
+    /// Default maximum packet size advertised to clients, in bytes.
+    pub max_packet_size: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +192,10 @@ pub(crate) struct ClientDto {
     pub clean_start: bool,
     /// Session expiry interval in seconds; `0` ends the session on disconnect.
     pub session_expiry: Option<u32>,
+    /// Messages not yet written to the connection.
+    pub queued_messages: usize,
+    /// QoS 1 and 2 messages written and awaiting acknowledgement.
+    pub inflight_messages: usize,
 }
 
 #[derive(ToSchema)]
@@ -198,6 +243,23 @@ pub(crate) struct DisconnectedEnvelope {
     pub error: Option<ApiError>,
 }
 
+#[derive(ToSchema)]
+pub(crate) struct SessionClearedDto {
+    /// Client identifier whose session was cleared.
+    pub client_id: String,
+    /// Always `true` after a successful clear.
+    pub cleared: bool,
+}
+
+/// Success envelope of `DELETE /api/v1/clients/{client_id}/session`.
+#[derive(ToSchema)]
+pub(crate) struct SessionClearedEnvelope {
+    /// Clear acknowledgement.
+    pub data: Option<SessionClearedDto>,
+    /// Always `null` on success.
+    pub error: Option<ApiError>,
+}
+
 // ---------------------------------------------------------------------------
 // Topics and subscriptions
 // ---------------------------------------------------------------------------
@@ -208,8 +270,11 @@ pub(crate) struct TopicDto {
     pub topic: String,
     /// Number of active subscription filters matching the topic.
     pub subscribers: usize,
-    /// Number of retained messages on the topic (0 or 1).
-    pub retained: usize,
+    /// True when a retained message is stored at the topic.
+    pub retained: bool,
+    /// Publications matched by the filter since the broker opened; 0 for
+    /// retained-only topics.
+    pub messages: u64,
 }
 
 #[derive(ToSchema)]
@@ -226,8 +291,11 @@ pub(crate) struct TopicDetail {
     pub topic: String,
     /// Number of active subscription filters matching the topic.
     pub subscribers: usize,
-    /// Number of retained messages on the topic (0 or 1).
-    pub retained: usize,
+    /// True when a retained message is stored at the topic.
+    pub retained: bool,
+    /// Publications matched by the filter since the broker opened; 0 for
+    /// retained-only topics.
+    pub messages: u64,
     /// Retained payload as UTF-8 text, when decodable.
     pub payload_text: Option<String>,
     /// Retained payload as lowercase hex.
@@ -399,6 +467,8 @@ pub(crate) struct EventSnapshot {
     pub topics: usize,
     /// Number of active subscriptions.
     pub subscriptions: usize,
+    /// Host and process resource usage.
+    pub resources: crate::ResourceUsage,
 }
 
 #[derive(ToSchema)]

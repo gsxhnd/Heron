@@ -101,6 +101,11 @@ pub struct ClientSnapshot {
     pub clean_start: bool,
     /// Session expiry interval in seconds. `Some(0)` ends the session on disconnect.
     pub session_expiry: Option<u32>,
+    /// Messages not yet written to the connection, including QoS 1 and 2
+    /// messages held for an offline persistent session.
+    pub queued_messages: usize,
+    /// QoS 1 and 2 messages written and awaiting the client's acknowledgement.
+    pub inflight_messages: usize,
 }
 
 /// Retained payload for one exact topic name.
@@ -121,6 +126,9 @@ pub struct TopicSnapshot {
     pub subscribers: usize,
     /// True when a retained message is stored at `topic`.
     pub retained: bool,
+    /// Publications matched by the filter since the broker opened. Always 0 for
+    /// retained-only topics, which have no filter.
+    pub messages: u64,
 }
 
 /// One installed subscription.
@@ -154,9 +162,23 @@ struct State {
     topics: TopicTree,
 }
 
+/// Allocates identity numbers for in-memory session objects.
+///
+/// An epoch restarts at 1 when a cleared client reconnects, so a timer left over
+/// from the cleared session would otherwise match the new one by
+/// `(client_id, epoch)`. Timers also carry this number and ignore sessions that
+/// were re-created in the meantime.
+static NEXT_SESSION_INSTANCE: AtomicU64 = AtomicU64::new(1);
+
+fn next_session_instance() -> u64 {
+    NEXT_SESSION_INSTANCE.fetch_add(1, Ordering::Relaxed)
+}
+
 struct Session {
     client_id: String,
     epoch: u64,
+    /// Identity of this session object; see [`NEXT_SESSION_INSTANCE`].
+    instance: u64,
     connected: bool,
     protocol: ProtocolVersion,
     clean_start: bool,
@@ -287,6 +309,7 @@ impl Broker {
                     timers.push(Timer::Will {
                         client_id: client_id.clone(),
                         epoch: session.epoch,
+                        instance: session.instance,
                         delay_secs: delay,
                     });
                 }
@@ -299,6 +322,7 @@ impl Broker {
                     timers.push(Timer::Expiry {
                         client_id: client_id.clone(),
                         epoch: session.epoch,
+                        instance: session.instance,
                         delay_secs: secs,
                     });
                 }
@@ -518,17 +542,65 @@ impl Broker {
         true
     }
 
+    /// Forget a session and everything it owns: subscriptions, queued and
+    /// inflight messages, and any pending will.
+    ///
+    /// A live connection is kicked and its disconnect hooks run here, because
+    /// the connection task finds no session left to report on. Returns
+    /// `false` when no session is resident.
+    pub async fn clear_session(&self, client_id: &str) -> Result<bool, CoreError> {
+        let observed = {
+            let state = self.lock();
+            match state.sessions.get(client_id) {
+                Some(session) if session.connected => {
+                    Some((session.username.clone(), session.peer.clone()))
+                }
+                _ => None,
+            }
+        };
+        if let Some((username, peer)) = observed {
+            let extras = self
+                .hooks()
+                .on_disconnect(DisconnectEvent {
+                    client_id: client_id.to_owned(),
+                    username,
+                    peer,
+                })
+                .await;
+            let extra_ops = self.route_extra(extras).await;
+            if let Err(err) = self.persist(extra_ops).await {
+                tracing::warn!(error = %err, "持久化断开规则转发失败");
+            }
+        }
+        let ops = {
+            let mut state = self.lock();
+            let Some(session) = state.sessions.get_mut(client_id) else {
+                return Ok(false);
+            };
+            // The connection task observes the missing session on its next poll
+            // and closes; the kick only wakes it up promptly.
+            session.kick = Some(0x98);
+            session.notify.notify_one();
+            let mut ops = Vec::new();
+            forget_session(&mut state, client_id, &mut ops);
+            ops
+        };
+        self.persist(ops).await?;
+        Ok(true)
+    }
+
     /// Subscription filters and retained topics.
     pub fn list_topics(&self) -> Vec<TopicSnapshot> {
         let state = self.lock();
         let mut topics: HashMap<String, TopicSnapshot> = HashMap::new();
-        for (topic, subscribers) in state.topics.subscription_filters() {
+        for filter in state.topics.subscription_filters() {
             topics.insert(
-                topic.clone(),
+                filter.filter.clone(),
                 TopicSnapshot {
-                    topic,
-                    subscribers,
+                    topic: filter.filter,
+                    subscribers: filter.subscribers,
                     retained: false,
+                    messages: filter.messages,
                 },
             );
         }
@@ -540,6 +612,7 @@ impl Broker {
                     topic,
                     subscribers: 0,
                     retained: true,
+                    messages: 0,
                 });
         }
         let mut listed: Vec<TopicSnapshot> = topics.into_values().collect();
@@ -1320,13 +1393,14 @@ impl Broker {
             Plan {
                 client_id,
                 epoch,
+                instance: session.instance,
                 expiry,
                 will_delay: delay,
             }
         };
 
         if planned.expiry == Some(0) {
-            self.expire_session(&planned.client_id, planned.epoch)
+            self.expire_session(&planned.client_id, planned.epoch, planned.instance)
                 .await?;
             return Ok(());
         }
@@ -1348,6 +1422,7 @@ impl Broker {
             self.spawn_timer(Timer::Will {
                 client_id: planned.client_id.clone(),
                 epoch: planned.epoch,
+                instance: planned.instance,
                 delay_secs: delay,
             });
         }
@@ -1355,19 +1430,29 @@ impl Broker {
             self.spawn_timer(Timer::Expiry {
                 client_id: planned.client_id,
                 epoch: planned.epoch,
+                instance: planned.instance,
                 delay_secs: secs,
             });
         }
         Ok(())
     }
 
-    async fn publish_pending_will(&self, client_id: &str, epoch: u64) -> Result<(), CoreError> {
+    async fn publish_pending_will(
+        &self,
+        client_id: &str,
+        epoch: u64,
+        instance: u64,
+    ) -> Result<(), CoreError> {
         let prepared = {
             let mut state = self.lock();
             let Some(session) = state.sessions.get_mut(client_id) else {
                 return Ok(());
             };
-            if session.epoch != epoch || session.connected || session.will_epoch != epoch {
+            if session.epoch != epoch
+                || session.instance != instance
+                || session.connected
+                || session.will_epoch != epoch
+            {
                 return Ok(());
             }
             let Some(will) = session.pending_will.take() else {
@@ -1383,13 +1468,18 @@ impl Broker {
         self.persist(ops).await
     }
 
-    async fn expire_session(&self, client_id: &str, epoch: u64) -> Result<(), CoreError> {
+    async fn expire_session(
+        &self,
+        client_id: &str,
+        epoch: u64,
+        instance: u64,
+    ) -> Result<(), CoreError> {
         let prepared = {
             let mut state = self.lock();
             let Some(session) = state.sessions.get_mut(client_id) else {
                 return Ok(());
             };
-            if session.epoch != epoch || session.connected {
+            if session.epoch != epoch || session.instance != instance || session.connected {
                 return Ok(());
             }
             let will = session.pending_will.take().or_else(|| session.will.take());
@@ -1414,11 +1504,21 @@ impl Broker {
             }
             let result = match &timer {
                 Timer::Will {
-                    client_id, epoch, ..
-                } => broker.publish_pending_will(client_id, *epoch).await,
+                    client_id,
+                    epoch,
+                    instance,
+                    ..
+                } => {
+                    broker
+                        .publish_pending_will(client_id, *epoch, *instance)
+                        .await
+                }
                 Timer::Expiry {
-                    client_id, epoch, ..
-                } => broker.expire_session(client_id, *epoch).await,
+                    client_id,
+                    epoch,
+                    instance,
+                    ..
+                } => broker.expire_session(client_id, *epoch, *instance).await,
             };
             if let Err(err) = result {
                 tracing::warn!(error = %err, "会话定时任务失败");
@@ -1441,6 +1541,7 @@ impl Broker {
 struct Plan {
     client_id: String,
     epoch: u64,
+    instance: u64,
     expiry: Option<u32>,
     will_delay: Option<u32>,
 }
@@ -1449,11 +1550,13 @@ enum Timer {
     Will {
         client_id: String,
         epoch: u64,
+        instance: u64,
         delay_secs: u32,
     },
     Expiry {
         client_id: String,
         epoch: u64,
+        instance: u64,
         delay_secs: u32,
     },
 }
@@ -1517,6 +1620,23 @@ fn client_snapshot(session: &Session) -> ClientSnapshot {
         keep_alive: session.keep_alive,
         clean_start: session.clean_start,
         session_expiry: session.session_expiry,
+        // Reliable items on the ready queue are either unsent records, counted
+        // through §outbound§, or retransmissions of records already on the wire.
+        queued_messages: session
+            .ready
+            .iter()
+            .filter(|item| matches!(item, ReadyItem::QoS0(_)))
+            .count()
+            + session
+                .outbound
+                .values()
+                .filter(|record| !record.on_wire)
+                .count(),
+        inflight_messages: session
+            .outbound
+            .values()
+            .filter(|record| record.on_wire)
+            .count(),
     }
 }
 
@@ -1532,6 +1652,7 @@ fn new_session(client_id: &str, request: &ConnectRequest, username: Option<&str>
     Session {
         client_id: client_id.to_owned(),
         epoch: 1,
+        instance: next_session_instance(),
         connected: true,
         protocol: request.protocol,
         clean_start: request.clean_start,
@@ -1945,6 +2066,7 @@ fn session_from_stored(client: &StoredClient) -> Option<Session> {
     let mut session = Session {
         client_id: client.client_id.clone(),
         epoch: 1,
+        instance: next_session_instance(),
         connected: client.connected,
         protocol: client.protocol,
         clean_start: client.clean_start,
@@ -1984,6 +2106,7 @@ fn ensure_shell(state: &mut State, client_id: &str) {
         Session {
             client_id: client_id.to_owned(),
             epoch: 1,
+            instance: next_session_instance(),
             connected: false,
             protocol: ProtocolVersion::V4,
             clean_start: false,
@@ -2626,5 +2749,104 @@ mod tests {
                 .and_then(|client| client.username),
             Some("device-1".to_owned())
         );
+    }
+
+    async fn publish_retained_free(broker: &Broker, publisher: &ConnectedSession) {
+        broker
+            .publish(
+                &publisher.client_id,
+                publisher.epoch,
+                IncomingPublish {
+                    topic: "a/b".into(),
+                    payload: Bytes::from_static(b"queued"),
+                    qos: QoS::AtLeastOnce,
+                    retain: false,
+                    packet_id: Some(7),
+                },
+            )
+            .await
+            .expect("publish");
+    }
+
+    #[tokio::test]
+    async fn clear_session_should_drop_subscriptions_queue_and_report_when_absent() {
+        let broker = broker().await;
+        let subscriber = connect(&broker, "sub", false).await;
+        subscribe(&broker, &subscriber, "a/b", QoS::AtLeastOnce).await;
+        broker
+            .disconnect(DisconnectRequest {
+                client_id: subscriber.client_id.clone(),
+                epoch: subscriber.epoch,
+                graceful: true,
+                session_expiry: None,
+            })
+            .await
+            .expect("disconnect");
+        let publisher = connect(&broker, "pub", true).await;
+        publish_retained_free(&broker, &publisher).await;
+        let queued = broker.client("sub").expect("resident session");
+        assert_eq!(queued.queued_messages, 1);
+
+        assert!(broker.clear_session("sub").await.expect("clear"));
+
+        assert!(broker.client("sub").is_none());
+        assert!(
+            broker
+                .list_subscriptions()
+                .iter()
+                .all(|subscription| subscription.client_id != "sub")
+        );
+        assert!(!broker.clear_session("sub").await.expect("clear"));
+    }
+
+    #[tokio::test]
+    async fn clear_session_should_kick_a_connected_client_and_run_its_disconnect_hooks() {
+        let broker = broker().await;
+        let session = connect(&broker, "device", true).await;
+
+        assert!(broker.clear_session("device").await.expect("clear"));
+
+        assert!(broker.client("device").is_none());
+        let events = broker.poll(&session.client_id, session.epoch, 4).await;
+        assert!(matches!(
+            events.first(),
+            Some(PollEvent::Disconnect { reason: None })
+        ));
+    }
+
+    #[tokio::test]
+    async fn stale_expiry_timer_should_not_remove_a_session_recreated_after_clear() {
+        let broker = broker().await;
+        let mut request = connect_req("sub", false);
+        request.session_expiry = Some(1);
+        let first = broker.connect(request.clone()).await.expect("connect");
+        broker
+            .disconnect(DisconnectRequest {
+                client_id: first.client_id.clone(),
+                epoch: first.epoch,
+                graceful: true,
+                session_expiry: None,
+            })
+            .await
+            .expect("disconnect");
+        assert!(broker.clear_session("sub").await.expect("clear"));
+
+        // The re-created session outlives the stale one-second timer.
+        request.session_expiry = Some(60);
+        let second = broker.connect(request).await.expect("connect");
+        assert!(!second.session_present);
+        broker
+            .disconnect(DisconnectRequest {
+                client_id: second.client_id.clone(),
+                epoch: second.epoch,
+                graceful: true,
+                session_expiry: None,
+            })
+            .await
+            .expect("disconnect");
+
+        tokio::time::sleep(Duration::from_millis(1_300)).await;
+
+        assert!(broker.client("sub").is_some());
     }
 }

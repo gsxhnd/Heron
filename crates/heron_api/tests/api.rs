@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use bytes::Bytes;
 use futures_util::StreamExt;
-use heron_api::{ApiServer, router};
+use heron_api::{ApiServer, BrokerInfo, ListenerInfo, router};
 use heron_core::{
-    Broker, BrokerConfig, ConnectRequest, IncomingPublish, MemoryStorage, Outbound, PollEvent,
-    ProtocolVersion, QoS, SubOpts, SubscribeAck, SubscribeFilter,
+    Broker, BrokerConfig, ConnectRequest, DisconnectRequest, IncomingPublish, MemoryStorage,
+    Outbound, PollEvent, ProtocolVersion, QoS, SubOpts, SubscribeAck, SubscribeFilter,
 };
 use heron_rules::RuleEngine;
 use http_body_util::BodyExt;
@@ -56,7 +57,12 @@ async fn body_json(response: axum::response::Response) -> Value {
 async fn health_should_stay_open_and_management_routes_should_require_a_bearer_token() {
     let broker = broker().await;
     broker.connect(connect("client-1")).await.expect("connect");
-    let app = router(broker, RuleEngine::new(), Some("secret".to_owned()));
+    let app = router(
+        broker,
+        RuleEngine::new(),
+        Some("secret".to_owned()),
+        BrokerInfo::default(),
+    );
 
     let health = app
         .clone()
@@ -209,7 +215,12 @@ async fn health_should_stay_open_and_management_routes_should_require_a_bearer_t
 
 #[tokio::test]
 async fn delete_client_should_return_not_found_when_the_session_is_offline() {
-    let app = router(broker().await, RuleEngine::new(), None);
+    let app = router(
+        broker().await,
+        RuleEngine::new(),
+        None,
+        BrokerInfo::default(),
+    );
     let response = app
         .oneshot(
             Request::builder()
@@ -234,7 +245,7 @@ async fn client_list_should_filter_by_identifier_and_protocol_and_expose_session
     v5.session_expiry = Some(120);
     broker.connect(connect("sensor-east")).await.expect("v4");
     broker.connect(v5).await.expect("v5");
-    let app = router(broker, RuleEngine::new(), None);
+    let app = router(broker, RuleEngine::new(), None, BrokerInfo::default());
 
     let listed = app
         .clone()
@@ -255,7 +266,12 @@ async fn client_list_should_filter_by_identifier_and_protocol_and_expose_session
 
 #[tokio::test]
 async fn topic_detail_should_return_retained_text_and_clear_when_an_empty_retain_is_published() {
-    let app = router(broker().await, RuleEngine::new(), None);
+    let app = router(
+        broker().await,
+        RuleEngine::new(),
+        None,
+        BrokerInfo::default(),
+    );
     let published = app
         .clone()
         .oneshot(
@@ -313,7 +329,12 @@ async fn topic_detail_should_return_retained_text_and_clear_when_an_empty_retain
 
 #[tokio::test]
 async fn rules_should_round_trip_in_memory_and_report_that_the_engine_is_active() {
-    let app = router(broker().await, RuleEngine::new(), Some("secret".to_owned()));
+    let app = router(
+        broker().await,
+        RuleEngine::new(),
+        Some("secret".to_owned()),
+        BrokerInfo::default(),
+    );
     let denied = app
         .clone()
         .oneshot(
@@ -417,7 +438,7 @@ async fn rules_should_republish_a_matching_publish_to_subscribers() {
     let broker = broker().await;
     let engine = RuleEngine::new();
     broker.install_hooks(engine.hooks());
-    let app = router(broker.clone(), engine, None);
+    let app = router(broker.clone(), engine, None, BrokerInfo::default());
     let created = app
         .oneshot(
             Request::builder()
@@ -500,6 +521,7 @@ async fn events_socket_should_require_a_token_and_push_a_snapshot_then_a_connect
         RuleEngine::new(),
         "127.0.0.1:0".parse().expect("addr"),
         Some("secret".to_owned()),
+        BrokerInfo::default(),
     )
     .await
     .expect("bind");
@@ -538,7 +560,12 @@ async fn events_socket_should_require_a_token_and_push_a_snapshot_then_a_connect
 
 #[tokio::test]
 async fn options_should_advertise_cors_for_the_management_gui() {
-    let app = router(broker().await, RuleEngine::new(), None);
+    let app = router(
+        broker().await,
+        RuleEngine::new(),
+        None,
+        BrokerInfo::default(),
+    );
     let response = app
         .oneshot(
             Request::builder()
@@ -570,7 +597,12 @@ fn rule_body(topic_filter: &str) -> String {
 
 #[tokio::test]
 async fn openapi_document_should_describe_the_management_api() {
-    let app = router(broker().await, RuleEngine::new(), None);
+    let app = router(
+        broker().await,
+        RuleEngine::new(),
+        None,
+        BrokerInfo::default(),
+    );
 
     let response = app
         .oneshot(
@@ -597,12 +629,14 @@ async fn openapi_document_should_describe_the_management_api() {
     for path in [
         "/api/v1/clients",
         "/api/v1/clients/{client_id}",
+        "/api/v1/clients/{client_id}/session",
         "/api/v1/topics",
         "/api/v1/topics/{path}/publish",
         "/api/v1/subscriptions",
         "/api/v1/rules",
         "/api/v1/rules/{rule_id}",
         "/api/v1/system/status",
+        "/api/v1/system/info",
         "/api/v1/events",
         "/api/v1/openapi.json",
         "/metrics",
@@ -634,4 +668,229 @@ where
             return text.to_string();
         }
     }
+}
+#[tokio::test]
+async fn clear_session_should_remove_an_offline_session_and_its_subscriptions() {
+    let broker = broker().await;
+    let mut persistent = connect("persistent");
+    persistent.clean_start = false;
+    persistent.session_expiry = Some(3600);
+    let session = broker.connect(persistent).await.expect("connect");
+    broker
+        .subscribe(
+            &session.client_id,
+            session.epoch,
+            &[SubscribeFilter {
+                filter: "a/#".to_owned(),
+                opts: SubOpts::v4(QoS::AtMostOnce),
+            }],
+        )
+        .await
+        .expect("subscribe");
+    broker
+        .disconnect(DisconnectRequest {
+            client_id: session.client_id.clone(),
+            epoch: session.epoch,
+            graceful: true,
+            session_expiry: None,
+        })
+        .await
+        .expect("disconnect");
+    let app = router(broker, RuleEngine::new(), None, BrokerInfo::default());
+
+    // An offline session cannot be disconnected, only cleared.
+    let kicked = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri("/api/v1/clients/persistent")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("disconnect");
+    assert_eq!(kicked.status(), StatusCode::NOT_FOUND);
+
+    let cleared = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri("/api/v1/clients/persistent/session")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("clear");
+    assert_eq!(cleared.status(), StatusCode::OK);
+    let cleared = body_json(cleared).await;
+    assert_eq!(cleared["data"]["cleared"], true);
+
+    let detail = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/clients/persistent")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("detail");
+    assert_eq!(detail.status(), StatusCode::NOT_FOUND);
+
+    let subscriptions = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/subscriptions")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("subscriptions");
+    assert_eq!(
+        body_json(subscriptions).await["data"]
+            .as_array()
+            .map(Vec::len),
+        Some(0)
+    );
+
+    let again = app
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri("/api/v1/clients/persistent/session")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("clear again");
+    assert_eq!(again.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn client_detail_should_report_queue_and_inflight_counters() {
+    let broker = broker().await;
+    broker.connect(connect("reader")).await.expect("connect");
+    let app = router(broker, RuleEngine::new(), None, BrokerInfo::default());
+
+    let detail = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/clients/reader")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("detail");
+    let detail = body_json(detail).await;
+    assert_eq!(detail["data"]["queued_messages"], 0);
+    assert_eq!(detail["data"]["inflight_messages"], 0);
+}
+
+#[tokio::test]
+async fn topic_list_should_count_messages_matched_by_each_filter() {
+    let broker = broker().await;
+    let reader = broker.connect(connect("reader")).await.expect("connect");
+    broker
+        .subscribe(
+            &reader.client_id,
+            reader.epoch,
+            &[SubscribeFilter {
+                filter: "sensors/#".to_owned(),
+                opts: SubOpts::v4(QoS::AtMostOnce),
+            }],
+        )
+        .await
+        .expect("subscribe");
+    for topic in ["sensors/temp", "sensors/humidity", "other/temp"] {
+        broker
+            .publish_admin(IncomingPublish {
+                topic: topic.to_owned(),
+                payload: Bytes::from_static(b"x"),
+                qos: QoS::AtMostOnce,
+                retain: false,
+                packet_id: None,
+            })
+            .await
+            .expect("publish");
+    }
+    let app = router(broker, RuleEngine::new(), None, BrokerInfo::default());
+
+    let listed = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/topics")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("topics");
+    let listed = body_json(listed).await;
+    let sensors = listed["data"]
+        .as_array()
+        .expect("topics")
+        .iter()
+        .find(|topic| topic["topic"] == "sensors/#")
+        .expect("sensors filter");
+    assert_eq!(sensors["subscribers"], 1);
+    assert_eq!(sensors["messages"], 2);
+}
+
+#[tokio::test]
+async fn system_info_should_report_version_listeners_storage_and_limits() {
+    let broker = broker().await;
+    let info = BrokerInfo {
+        version: "1.2.3".to_owned(),
+        storage: "postgres".to_owned(),
+        authentication: true,
+        acl: true,
+        listeners: vec![ListenerInfo {
+            kind: "tcp".to_owned(),
+            bind: "0.0.0.0:1883".to_owned(),
+        }],
+    };
+    let app = router(broker, RuleEngine::new(), None, info);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/system/info")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("info");
+    assert_eq!(response.status(), StatusCode::OK);
+    let info = body_json(response).await;
+    assert_eq!(info["version"], "1.2.3");
+    assert_eq!(info["storage"], "postgres");
+    assert_eq!(info["authentication"], true);
+    assert_eq!(info["acl"], true);
+    assert_eq!(info["listeners"][0]["kind"], "tcp");
+    assert_eq!(info["limits"]["receive_maximum"], 32);
+}
+
+#[tokio::test]
+async fn system_status_should_include_resource_usage() {
+    let app = router(
+        broker().await,
+        RuleEngine::new(),
+        None,
+        BrokerInfo::default(),
+    );
+
+    let status = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/system/status")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("status");
+    let status = body_json(status).await;
+    assert_eq!(status["sessions"], 0);
+    assert!(status["resources"]["host_memory_total_bytes"].is_u64());
 }
