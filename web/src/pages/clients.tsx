@@ -2,7 +2,12 @@ import { useCallback, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon } from "lucide-react"
 
-import { PageHeader, QueryState } from "@/components/page"
+import {
+  PageHeader,
+  QueryState,
+  SearchField,
+  TableSurface,
+} from "@/components/page"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +20,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -28,7 +32,7 @@ import {
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { disconnectClient, listClients } from "@/lib/api"
-import { protocolLabel } from "@/lib/format"
+import { formatTime, formatTimestamp, protocolLabel } from "@/lib/format"
 import { useI18n } from "@/lib/use-i18n"
 import { useLoad } from "@/lib/use-load"
 import { preferenceRequest, usePreferences } from "@/stores/preferences"
@@ -64,7 +68,7 @@ function compareClients(
 type ClientRow = Awaited<ReturnType<typeof listClients>>["data"][number]
 
 export function ClientsPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const apiBase = usePreferences((state) => state.apiBase)
   const token = usePreferences((state) => state.token)
   const [page, setPage] = useState(1)
@@ -174,14 +178,13 @@ export function ClientsPage() {
           </Button>
         }
       />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Input
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField
           value={clientId}
           placeholder={t("clients.search")}
-          aria-label={t("clients.search")}
-          onChange={(event) => {
+          onChange={(value) => {
             setPage(1)
-            setClientId(event.target.value)
+            setClientId(value)
           }}
         />
         <ToggleGroup
@@ -243,70 +246,89 @@ export function ClientsPage() {
         empty={rows.length === 0}
         emptyTitle={t("clients.empty")}
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10" />
-              {head(t("clients.id"), "client_id")}
-              {head(t("clients.protocol"), "protocol_version")}
-              {head(t("clients.address"), "ip_address")}
-              {head(t("clients.status"), "connected")}
-              {head(t("clients.connectedAt"), "connected_at")}
-              <TableHead>{t("clients.username")}</TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((client) => (
-              <TableRow key={client.client_id}>
-                <TableCell>
-                  <Checkbox
-                    aria-label={client.client_id}
-                    disabled={!client.connected}
-                    checked={selected.includes(client.client_id)}
-                    onCheckedChange={(checked) => {
-                      setSelected((current) =>
-                        checked === true
-                          ? [...current, client.client_id]
-                          : current.filter((id) => id !== client.client_id)
-                      )
-                    }}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Link
-                    to="/clients/$clientId"
-                    params={{ clientId: client.client_id }}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {client.client_id}
-                  </Link>
-                </TableCell>
-                <TableCell>{protocolLabel(client.protocol_version)}</TableCell>
-                <TableCell>{client.ip_address ?? "—"}</TableCell>
-                <TableCell>
-                  <Badge variant={client.connected ? "secondary" : "outline"}>
-                    {client.connected
-                      ? t("clients.online")
-                      : t("clients.offline")}
-                  </Badge>
-                </TableCell>
-                <TableCell>{client.connected_at ?? "—"}</TableCell>
-                <TableCell>{client.username ?? "—"}</TableCell>
-                <TableCell>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("common.copy")}
-                    onClick={() => void copy(client.client_id)}
-                  >
-                    <CopyIcon />
-                  </Button>
-                </TableCell>
+        <TableSurface>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10" />
+                {head(t("clients.id"), "client_id")}
+                {head(t("clients.protocol"), "protocol_version", "w-20")}
+                {head(
+                  t("clients.address"),
+                  "ip_address",
+                  "hidden w-32 md:table-cell"
+                )}
+                {head(t("clients.status"), "connected", "w-24")}
+                {head(t("clients.connectedAt"), "connected_at", "w-24")}
+                <TableHead className="hidden w-28 lg:table-cell">
+                  {t("clients.username")}
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rows.map((client) => (
+                <TableRow key={client.client_id} className="group/row">
+                  <TableCell>
+                    <Checkbox
+                      aria-label={client.client_id}
+                      disabled={!client.connected}
+                      checked={selected.includes(client.client_id)}
+                      onCheckedChange={(checked) => {
+                        setSelected((current) =>
+                          checked === true
+                            ? [...current, client.client_id]
+                            : current.filter((id) => id !== client.client_id)
+                        )
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1.5">
+                      <Link
+                        to="/clients/$clientId"
+                        params={{ clientId: client.client_id }}
+                        className="truncate font-medium underline-offset-4 hover:underline"
+                      >
+                        {client.client_id}
+                      </Link>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+                        aria-label={t("common.copy")}
+                        onClick={() => void copy(client.client_id)}
+                      >
+                        <CopyIcon />
+                      </Button>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {protocolLabel(client.protocol_version)}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    {client.ip_address ?? "—"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={client.connected ? "success" : "outline"}>
+                      {client.connected
+                        ? t("clients.online")
+                        : t("clients.offline")}
+                    </Badge>
+                  </TableCell>
+                  <TableCell
+                    className="text-muted-foreground tabular-nums"
+                    title={formatTimestamp(client.connected_at, locale)}
+                  >
+                    {formatTime(client.connected_at, locale)}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground lg:table-cell">
+                    {client.username ?? "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableSurface>
       </QueryState>
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">

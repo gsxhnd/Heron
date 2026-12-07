@@ -1,4 +1,12 @@
-import { useCallback, useState } from "react"
+import { useCallback, useState, type ComponentType } from "react"
+import {
+  ActivityIcon,
+  ClockIcon,
+  CpuIcon,
+  RadioIcon,
+  UsersIcon,
+  WaypointsIcon,
+} from "lucide-react"
 import {
   Area,
   AreaChart,
@@ -141,6 +149,8 @@ export function DashboardPage() {
       <QueryState loading={query.loading && !query.data} error={query.error}>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <Metric
+            icon={UsersIcon}
+            tone="success"
             label={t("dashboard.connections")}
             value={formatNumber(connections, locale)}
             hint={
@@ -150,26 +160,36 @@ export function DashboardPage() {
             }
           />
           <Metric
+            icon={WaypointsIcon}
+            tone="info"
             label={t("dashboard.topics")}
             value={formatNumber(topicCount, locale)}
             hint={`${t("dashboard.retained")} ${retained}`}
           />
           <Metric
+            icon={ActivityIcon}
+            tone="primary"
             label={t("dashboard.rate")}
             value={`${formatRate(receive)} / ${formatRate(sent)}`}
             hint={`${t("dashboard.peak")} ${formatRate(peakReceive)} / ${formatRate(peakSend)}`}
           />
           <Metric
+            icon={RadioIcon}
+            tone="violet"
             label={t("dashboard.subscriptions")}
             value={formatNumber(subscriptionCount, locale)}
           />
           <Metric
+            icon={ClockIcon}
+            tone="warning"
             label={t("dashboard.uptime")}
             value={formatUptime(
               snapshot?.uptime ?? query.data?.status.uptime ?? 0
             )}
           />
           <Metric
+            icon={CpuIcon}
+            tone="info"
             label={t("dashboard.processMemory")}
             value={
               resources ? formatBytes(resources.process_memory_bytes) : "—"
@@ -405,21 +425,44 @@ export function DashboardPage() {
   )
 }
 
+const TONES = {
+  primary: "bg-primary/10 text-primary",
+  success: "bg-success/12 text-success",
+  info: "bg-info/12 text-info",
+  warning: "bg-warning/15 text-amber-600 dark:text-warning",
+  violet: "bg-chart-3/12 text-chart-3",
+} as const
+
 function Metric({
   label,
   value,
   hint,
+  icon: Icon,
+  tone = "primary",
 }: {
   label: string
   value: string
   hint?: string
+  icon: ComponentType<{ className?: string }>
+  tone?: keyof typeof TONES
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl">{value}</CardTitle>
-        {hint ? <CardDescription>{hint}</CardDescription> : null}
+    <Card className="transition-shadow hover:shadow-sm">
+      <CardHeader className="grid-cols-[1fr_auto]">
+        <div className="flex min-w-0 flex-col gap-1">
+          <CardDescription>{label}</CardDescription>
+          <CardTitle className="text-2xl font-semibold tabular-nums">
+            {value}
+          </CardTitle>
+          {hint ? (
+            <CardDescription className="tabular-nums">{hint}</CardDescription>
+          ) : null}
+        </div>
+        <div
+          className={`flex size-9 items-center justify-center rounded-lg ${TONES[tone]}`}
+        >
+          <Icon className="size-4.5" />
+        </div>
       </CardHeader>
     </Card>
   )

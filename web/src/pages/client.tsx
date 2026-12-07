@@ -38,7 +38,7 @@ import {
   getClient,
   listSubscriptions,
 } from "@/lib/api"
-import { formatNumber, protocolLabel } from "@/lib/format"
+import { formatNumber, formatTime, protocolLabel } from "@/lib/format"
 import { useI18n } from "@/lib/use-i18n"
 import { useLoad } from "@/lib/use-load"
 import { preferenceRequest, usePreferences } from "@/stores/preferences"
@@ -178,7 +178,7 @@ export function ClientPage() {
                 <Row
                   label={t("clients.status")}
                   value={
-                    <Badge variant={client.connected ? "secondary" : "outline"}>
+                    <Badge variant={client.connected ? "success" : "outline"}>
                       {client.connected
                         ? t("clients.online")
                         : t("clients.offline")}
@@ -187,7 +187,11 @@ export function ClientPage() {
                 />
                 <Row
                   label={t("clients.connectedAt")}
-                  value={client.connected_at ?? "—"}
+                  value={
+                    client.connected_at
+                      ? formatTime(client.connected_at, locale)
+                      : "—"
+                  }
                 />
                 <Row
                   label={t("clients.keepAlive")}
@@ -245,7 +249,9 @@ export function ClientPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>{t("subscriptions.topic")}</TableHead>
-                        <TableHead>{t("subscriptions.qos")}</TableHead>
+                        <TableHead className="w-16">
+                          {t("subscriptions.qos")}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

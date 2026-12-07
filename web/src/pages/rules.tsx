@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useState } from "react"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
-import { PageHeader, QueryState } from "@/components/page"
+import {
+  PageHeader,
+  QueryState,
+  SearchField,
+  TableSurface,
+} from "@/components/page"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -148,12 +153,11 @@ export function RulesPage() {
       <Alert>
         <AlertDescription>{t("rules.engine")}</AlertDescription>
       </Alert>
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Input
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField
           value={search}
           placeholder={t("rules.search")}
-          aria-label={t("rules.search")}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={setSearch}
         />
         <ToggleGroup
           variant="outline"
@@ -181,93 +185,133 @@ export function RulesPage() {
         empty={filtered.length === 0}
         emptyTitle={t("rules.empty")}
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("rules.name")}</TableHead>
-              <TableHead>{t("rules.topicFilter")}</TableHead>
-              <TableHead>{t("rules.conditionColumn")}</TableHead>
-              <TableHead>{t("rules.actionsColumn")}</TableHead>
-              <TableHead>{t("rules.priority")}</TableHead>
-              <TableHead>{t("rules.enabled")}</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.map((rule) => {
-              const actions = actionTypes(rule.actions)
-              return (
-                <TableRow key={rule.id}>
-                  <TableCell>
-                    <div className="flex flex-col">
-                      <span className="font-medium">{rule.name}</span>
-                      {rule.description ? (
-                        <span className="text-xs text-muted-foreground">
-                          {rule.description}
+        <TableSurface>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("rules.name")}</TableHead>
+                <TableHead>{t("rules.topicFilter")}</TableHead>
+                <TableHead className="hidden xl:table-cell">
+                  {t("rules.conditionColumn")}
+                </TableHead>
+                <TableHead>{t("rules.actionsColumn")}</TableHead>
+                <TableHead className="hidden w-16 text-right xl:table-cell">
+                  {t("rules.priority")}
+                </TableHead>
+                <TableHead className="hidden w-20 text-center xl:table-cell">
+                  {t("rules.enabled")}
+                </TableHead>
+                <TableHead className="sticky right-0 w-20 bg-muted/45" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((rule) => {
+                const actions = actionTypes(rule.actions)
+                return (
+                  <TableRow key={rule.id}>
+                    <TableCell className="max-w-56 whitespace-normal">
+                      <div className="flex min-w-0 flex-col">
+                        <span
+                          className="truncate font-medium"
+                          title={rule.name}
+                        >
+                          {rule.name}
                         </span>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {rule.topic_filter}
-                  </TableCell>
-                  <TableCell className="max-w-48 truncate font-mono text-xs text-muted-foreground">
-                    {conditionSummary(rule.conditions)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {actions.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      ) : (
-                        actions.map((kind, index) => (
+                        <span className="flex flex-wrap items-center gap-1.5">
                           <Badge
-                            key={`${kind}-${index}`}
-                            variant={
-                              kind === "drop" || kind === "reject"
-                                ? "destructive"
-                                : "secondary"
-                            }
+                            variant={rule.enabled ? "success" : "outline"}
+                            className="h-4 px-1.5 text-[10px] xl:hidden"
                           >
-                            {kind}
+                            {rule.enabled
+                              ? t("rules.enabled")
+                              : t("rules.disabled")}
                           </Badge>
-                        ))
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>{rule.priority}</TableCell>
-                  <TableCell>
-                    <Switch
-                      aria-label={rule.name}
-                      checked={rule.enabled}
-                      disabled={togglingId === rule.id}
-                      onCheckedChange={(checked) =>
-                        void toggleEnabled(rule, checked === true)
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setEditing(rule)}
-                      >
-                        {t("action.edit")}
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => setRemoveId(rule.id)}
-                      >
-                        {t("action.delete")}
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
+                          <span className="font-mono text-[10px] text-muted-foreground xl:hidden">
+                            P{rule.priority}
+                          </span>
+                          {rule.description ? (
+                            <span className="line-clamp-1 text-xs text-muted-foreground">
+                              {rule.description}
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      className="max-w-44 truncate font-mono text-xs"
+                      title={rule.topic_filter}
+                    >
+                      {rule.topic_filter}
+                    </TableCell>
+                    <TableCell className="hidden max-w-40 truncate font-mono text-xs text-muted-foreground xl:table-cell">
+                      {conditionSummary(rule.conditions)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-nowrap items-center gap-1">
+                        {actions.length === 0 ? (
+                          <span className="text-xs text-muted-foreground">
+                            —
+                          </span>
+                        ) : (
+                          actions.map((kind, index) => (
+                            <Badge
+                              key={`${kind}-${index}`}
+                              className="h-5"
+                              variant={
+                                kind === "drop" || kind === "reject"
+                                  ? "destructive"
+                                  : kind === "republish" || kind === "webhook"
+                                    ? "info"
+                                    : "secondary"
+                              }
+                            >
+                              {kind}
+                            </Badge>
+                          ))
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden text-right tabular-nums xl:table-cell">
+                      {rule.priority}
+                    </TableCell>
+                    <TableCell className="hidden text-center xl:table-cell">
+                      <Switch
+                        aria-label={rule.name}
+                        checked={rule.enabled}
+                        disabled={togglingId === rule.id}
+                        onCheckedChange={(checked) =>
+                          void toggleEnabled(rule, checked === true)
+                        }
+                      />
+                    </TableCell>
+                    <TableCell className="sticky right-0 bg-card shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.06)]">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={t("action.edit")}
+                          title={t("action.edit")}
+                          onClick={() => setEditing(rule)}
+                        >
+                          <PencilIcon />
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="icon-sm"
+                          aria-label={t("action.delete")}
+                          title={t("action.delete")}
+                          onClick={() => setRemoveId(rule.id)}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </TableSurface>
       </QueryState>
       <RuleDialog
         editing={editing}

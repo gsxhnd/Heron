@@ -7,7 +7,7 @@ import {
   SendIcon,
 } from "lucide-react"
 
-import { PageHeader, QueryState } from "@/components/page"
+import { PageHeader, QueryState, SearchField } from "@/components/page"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -209,15 +209,14 @@ export function TopicsPage() {
           </Button>
         }
       />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Input
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField
           value={filterText}
           placeholder={t("topics.search")}
-          aria-label={t("topics.search")}
-          onChange={(event) => setFilterText(event.target.value)}
+          onChange={setFilterText}
         />
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex h-8 items-center gap-2 rounded-lg border border-input bg-card px-2.5 text-xs">
             <Switch
               checked={retainedOnly}
               onCheckedChange={(checked) => setRetainedOnly(checked === true)}
@@ -248,15 +247,15 @@ export function TopicsPage() {
         empty={filteredTopics.length === 0}
         emptyTitle={t("topics.empty")}
       >
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <Card>
-            <CardHeader>
+        <div className="grid items-start gap-4 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+          <Card className="md:sticky md:top-20">
+            <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>
                 {t("topics.title")} ({filteredTopics.length})
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <ul className="flex flex-col gap-1">
+            <CardContent className="max-h-[calc(100vh-19rem)] overflow-y-auto pr-1">
+              <ul className="flex flex-col gap-0.5">
                 {tree.map((node) => (
                   <TopicBranch
                     key={node.path}
@@ -274,11 +273,14 @@ export function TopicsPage() {
           <div className="flex flex-col gap-4">
             <Card>
               <CardHeader>
-                <CardTitle className="font-mono text-sm break-all">
+                <CardTitle
+                  className="truncate font-mono text-xs font-medium"
+                  title={selected ?? undefined}
+                >
                   {selected ?? t("topics.selectHint")}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-col gap-3">
+              <CardContent className="flex flex-col gap-2.5">
                 {detail.error ? (
                   <p className="text-sm text-destructive">
                     {detail.error.message}
@@ -396,9 +398,13 @@ export function TopicsPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>{t("subscriptions.client")}</TableHead>
+                          <TableHead className="w-32">
+                            {t("subscriptions.client")}
+                          </TableHead>
                           <TableHead>{t("subscriptions.topic")}</TableHead>
-                          <TableHead>{t("subscriptions.qos")}</TableHead>
+                          <TableHead className="w-12">
+                            {t("subscriptions.qos")}
+                          </TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -408,12 +414,13 @@ export function TopicsPage() {
                               <Link
                                 to="/clients/$clientId"
                                 params={{ clientId: item.client_id }}
-                                className="underline-offset-4 hover:underline"
+                                className="block truncate text-xs underline-offset-4 hover:underline"
+                                title={item.client_id}
                               >
                                 {item.client_id}
                               </Link>
                             </TableCell>
-                            <TableCell className="font-mono text-xs">
+                            <TableCell className="font-mono text-[11px] break-all whitespace-normal">
                               {item.topic}
                             </TableCell>
                             <TableCell>
@@ -531,7 +538,7 @@ function TopicBranch({
         )}
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted aria-current:bg-muted"
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-muted/70 aria-current:bg-primary/8 aria-current:text-primary"
           aria-current={selected === node.path ? "true" : undefined}
           onClick={() => {
             if (selectable) {
@@ -541,11 +548,29 @@ function TopicBranch({
             }
           }}
         >
-          <span className="truncate font-mono text-xs">{node.name}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {node.subscribers ?? "—"}
-            {rate !== undefined && rate > 0 ? ` · ${formatRate(rate)}/s` : ""}
-            {node.retained ? " · R" : ""}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {node.name === "#" || node.name === "+" ? (
+              <Badge variant="outline" className="shrink-0 font-mono">
+                {node.name}
+              </Badge>
+            ) : (
+              <span className="truncate font-mono text-xs">{node.name}</span>
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+            {rate !== undefined && rate > 0 ? (
+              <span className="text-success">{formatRate(rate)}/s</span>
+            ) : null}
+            {node.subscribers !== null ? (
+              <span className="rounded bg-muted px-1.5 py-0.5">
+                {node.subscribers}
+              </span>
+            ) : null}
+            {node.retained ? (
+              <Badge variant="info" className="h-4 px-1 text-[10px]">
+                R
+              </Badge>
+            ) : null}
           </span>
         </button>
       </div>

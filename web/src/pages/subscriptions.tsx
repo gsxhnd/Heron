@@ -1,10 +1,14 @@
 import { useCallback, useMemo, useState } from "react"
 import { Link } from "@tanstack/react-router"
 
-import { PageHeader, QueryState } from "@/components/page"
+import {
+  PageHeader,
+  QueryState,
+  SearchField,
+  TableSurface,
+} from "@/components/page"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -67,14 +71,13 @@ export function SubscriptionsPage() {
         title={t("subscriptions.title")}
         description={t("subscriptions.description")}
       />
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <Input
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField
           value={search}
           placeholder={t("subscriptions.search")}
-          aria-label={t("subscriptions.search")}
-          onChange={(event) => {
+          onChange={(value) => {
             setPage(1)
-            setSearch(event.target.value)
+            setSearch(value)
           }}
         />
         <ToggleGroup
@@ -119,42 +122,44 @@ export function SubscriptionsPage() {
         empty={rows.length === 0}
         emptyTitle={t("subscriptions.empty")}
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("subscriptions.client")}</TableHead>
-              <TableHead>{t("subscriptions.topic")}</TableHead>
-              <TableHead>{t("subscriptions.qos")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((item) => (
-              <TableRow key={`${item.client_id}:${item.topic}`}>
-                <TableCell>
-                  <Link
-                    to="/clients/$clientId"
-                    params={{ clientId: item.client_id }}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {item.client_id}
-                  </Link>
-                </TableCell>
-                <TableCell className="font-mono text-xs">
-                  <Link
-                    to="/topics"
-                    search={{ topic: item.topic }}
-                    className="underline-offset-4 hover:underline"
-                  >
-                    {item.topic}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{item.qos}</Badge>
-                </TableCell>
+        <TableSurface>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("subscriptions.client")}</TableHead>
+                <TableHead>{t("subscriptions.topic")}</TableHead>
+                <TableHead>{t("subscriptions.qos")}</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rows.map((item) => (
+                <TableRow key={`${item.client_id}:${item.topic}`}>
+                  <TableCell>
+                    <Link
+                      to="/clients/$clientId"
+                      params={{ clientId: item.client_id }}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {item.client_id}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">
+                    <Link
+                      to="/topics"
+                      search={{ topic: item.topic }}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {item.topic}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{item.qos}</Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableSurface>
       </QueryState>
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">

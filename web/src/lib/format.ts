@@ -68,6 +68,22 @@ export function formatClock(value: number, locale: string): string {
   })
 }
 
+/** Time only, for dense table cells; pair it with the full value in a title. */
+export function formatTime(value: string | null, locale: string): string {
+  if (!value) {
+    return "—"
+  }
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) {
+    return value
+  }
+  return parsed.toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
+}
+
 export function formatTimestamp(value: string | null, locale: string): string {
   if (!value) {
     return "—"
