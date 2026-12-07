@@ -17,8 +17,12 @@ export function LiveSocket() {
 
     const connect = () => {
       const preferences = usePreferences.getState()
-      socket = new WebSocket(eventsUrl(window.location.href, preferences.apiBase, preferences.token))
-      socket.addEventListener("open", () => useLive.getState().setConnected(true))
+      socket = new WebSocket(
+        eventsUrl(window.location.href, preferences.apiBase, preferences.token)
+      )
+      socket.addEventListener("open", () =>
+        useLive.getState().setConnected(true)
+      )
       socket.addEventListener("close", () => {
         useLive.getState().setConnected(false)
         if (!stopped) {
@@ -45,7 +49,10 @@ export function LiveSocket() {
           return
         }
         useLive.getState().pushNotice(notice)
-        const key = notice.action === "connected" ? "notices.connected" : "notices.disconnected"
+        const key =
+          notice.action === "connected"
+            ? "notices.connected"
+            : "notices.disconnected"
         toast.add({
           title: i18n.t(key, { id: notice.client_id }),
           type: notice.action === "connected" ? "success" : "warning",

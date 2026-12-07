@@ -62,7 +62,10 @@ export function parseClientNotice(value: unknown): ClientNotice | null {
   }
   const action = stringField(value, "action")
   const clientId = stringField(value, "client_id")
-  if ((action !== "connected" && action !== "disconnected") || clientId === null) {
+  if (
+    (action !== "connected" && action !== "disconnected") ||
+    clientId === null
+  ) {
     return null
   }
   const protocol = numberField(value, "protocol_version")
@@ -74,7 +77,11 @@ export function parseClientNotice(value: unknown): ClientNotice | null {
   }
 }
 
-export function eventsUrl(pageUrl: string, apiBase: string, token: string): string {
+export function eventsUrl(
+  pageUrl: string,
+  apiBase: string,
+  token: string
+): string {
   const trimmed = apiBase.trim()
   const origin = trimmed.length > 0 ? new URL(trimmed) : new URL(pageUrl)
   const protocol = origin.protocol === "https:" ? "wss:" : "ws:"

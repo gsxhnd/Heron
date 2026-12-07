@@ -22,13 +22,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { ApiError, createRule, deleteRule, listRules, updateRule } from "@/lib/api"
+import {
+  ApiError,
+  createRule,
+  deleteRule,
+  listRules,
+  updateRule,
+} from "@/lib/api"
 import type { RuleInput, RuleRecord } from "@/lib/types"
 import { useI18n } from "@/lib/use-i18n"
 import { useLoad } from "@/lib/use-load"
@@ -50,7 +69,10 @@ export function RulesPage() {
   const token = usePreferences((state) => state.token)
   const [editing, setEditing] = useState<RuleRecord | null | "new">(null)
   const [removeId, setRemoveId] = useState<number | null>(null)
-  const load = useCallback(() => listRules({ apiBase, token }), [apiBase, token])
+  const load = useCallback(
+    () => listRules({ apiBase, token }),
+    [apiBase, token]
+  )
   const query = useLoad(load)
   const rules = query.data?.rules ?? []
 
@@ -59,12 +81,21 @@ export function RulesPage() {
       <PageHeader
         title={t("rules.title")}
         description={t("rules.description")}
-        actions={<Button onClick={() => setEditing("new")}>{t("action.create")}</Button>}
+        actions={
+          <Button onClick={() => setEditing("new")}>
+            {t("action.create")}
+          </Button>
+        }
       />
       <Alert>
         <AlertDescription>{t("rules.engine")}</AlertDescription>
       </Alert>
-      <QueryState loading={query.loading && !query.data} error={query.error} empty={rules.length === 0} emptyTitle={t("rules.empty")}>
+      <QueryState
+        loading={query.loading && !query.data}
+        error={query.error}
+        empty={rules.length === 0}
+        emptyTitle={t("rules.empty")}
+      >
         <Table>
           <TableHeader>
             <TableRow>
@@ -79,7 +110,9 @@ export function RulesPage() {
             {rules.map((rule) => (
               <TableRow key={rule.id}>
                 <TableCell>{rule.name}</TableCell>
-                <TableCell className="font-mono text-xs">{rule.topic_filter}</TableCell>
+                <TableCell className="font-mono text-xs">
+                  {rule.topic_filter}
+                </TableCell>
                 <TableCell>{rule.priority}</TableCell>
                 <TableCell>
                   <Badge variant={rule.enabled ? "secondary" : "outline"}>
@@ -88,10 +121,18 @@ export function RulesPage() {
                 </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditing(rule)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditing(rule)}
+                    >
                       {t("action.edit")}
                     </Button>
-                    <Button variant="destructive" size="sm" onClick={() => setRemoveId(rule.id)}>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => setRemoveId(rule.id)}
+                    >
                       {t("action.delete")}
                     </Button>
                   </div>
@@ -113,11 +154,16 @@ export function RulesPage() {
           query.reload()
         }}
       />
-      <AlertDialog open={removeId !== null} onOpenChange={(open) => !open && setRemoveId(null)}>
+      <AlertDialog
+        open={removeId !== null}
+        onOpenChange={(open) => !open && setRemoveId(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("rules.deleteTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("rules.description")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t("rules.description")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
@@ -153,7 +199,10 @@ function ruleInput(editing: RuleRecord | "new"): RuleInput {
     enabled: editing.enabled,
     priority: editing.priority,
     topic_filter: editing.topic_filter,
-    conditionsText: editing.conditions === null ? "" : JSON.stringify(editing.conditions, null, 2),
+    conditionsText:
+      editing.conditions === null
+        ? ""
+        : JSON.stringify(editing.conditions, null, 2),
     actionsText: JSON.stringify(editing.actions, null, 2),
   }
 }
@@ -171,7 +220,14 @@ function RuleDialog({
     return null
   }
   const formKey = editing === "new" ? "new" : String(editing.id)
-  return <RuleForm key={formKey} editing={editing} onOpenChange={onOpenChange} onDone={onDone} />
+  return (
+    <RuleForm
+      key={formKey}
+      editing={editing}
+      onOpenChange={onOpenChange}
+      onDone={onDone}
+    />
+  )
 }
 
 function RuleForm({
@@ -192,7 +248,9 @@ function RuleForm({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{editing === "new" ? t("action.create") : t("action.edit")}</DialogTitle>
+          <DialogTitle>
+            {editing === "new" ? t("action.create") : t("action.edit")}
+          </DialogTitle>
           <DialogDescription>{t("rules.engine")}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
@@ -202,41 +260,59 @@ function RuleForm({
               id="rule-name"
               value={form.name}
               aria-invalid={invalid || undefined}
-              onChange={(event) => setForm({ ...form, name: event.target.value })}
+              onChange={(event) =>
+                setForm({ ...form, name: event.target.value })
+              }
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="rule-filter">{t("rules.topicFilter")}</FieldLabel>
+            <FieldLabel htmlFor="rule-filter">
+              {t("rules.topicFilter")}
+            </FieldLabel>
             <Input
               id="rule-filter"
               value={form.topic_filter}
-              onChange={(event) => setForm({ ...form, topic_filter: event.target.value })}
+              onChange={(event) =>
+                setForm({ ...form, topic_filter: event.target.value })
+              }
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="rule-priority">{t("rules.priority")}</FieldLabel>
+            <FieldLabel htmlFor="rule-priority">
+              {t("rules.priority")}
+            </FieldLabel>
             <Input
               id="rule-priority"
               type="number"
               value={form.priority}
-              onChange={(event) => setForm({ ...form, priority: Number(event.target.value) })}
+              onChange={(event) =>
+                setForm({ ...form, priority: Number(event.target.value) })
+              }
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="rule-description">{t("rules.descriptionField")}</FieldLabel>
+            <FieldLabel htmlFor="rule-description">
+              {t("rules.descriptionField")}
+            </FieldLabel>
             <Input
               id="rule-description"
               value={form.description}
-              onChange={(event) => setForm({ ...form, description: event.target.value })}
+              onChange={(event) =>
+                setForm({ ...form, description: event.target.value })
+              }
             />
           </Field>
           <Field data-invalid={invalid || undefined}>
-            <FieldLabel htmlFor="rule-conditions">{t("rules.conditions")}</FieldLabel>
+            <FieldLabel htmlFor="rule-conditions">
+              {t("rules.conditions")}
+            </FieldLabel>
             <Textarea
               id="rule-conditions"
               value={form.conditionsText}
               aria-invalid={invalid || undefined}
-              onChange={(event) => setForm({ ...form, conditionsText: event.target.value })}
+              onChange={(event) =>
+                setForm({ ...form, conditionsText: event.target.value })
+              }
             />
           </Field>
           <Field data-invalid={invalid || undefined}>
@@ -245,19 +321,34 @@ function RuleForm({
               id="rule-actions"
               value={form.actionsText}
               aria-invalid={invalid || undefined}
-              onChange={(event) => setForm({ ...form, actionsText: event.target.value })}
+              onChange={(event) =>
+                setForm({ ...form, actionsText: event.target.value })
+              }
             />
-            {invalid ? <FieldError>{t("rules.invalidJson")}</FieldError> : <FieldDescription>{t("rules.engine")}</FieldDescription>}
+            {invalid ? (
+              <FieldError>{t("rules.invalidJson")}</FieldError>
+            ) : (
+              <FieldDescription>{t("rules.engine")}</FieldDescription>
+            )}
           </Field>
           <Field orientation="horizontal">
-            <Switch id="rule-enabled" checked={form.enabled} onCheckedChange={(checked) => setForm({ ...form, enabled: checked === true })} />
+            <Switch
+              id="rule-enabled"
+              checked={form.enabled}
+              onCheckedChange={(checked) =>
+                setForm({ ...form, enabled: checked === true })
+              }
+            />
             <FieldLabel htmlFor="rule-enabled">{t("rules.enabled")}</FieldLabel>
           </Field>
         </FieldGroup>
         <DialogFooter>
           <Button
             onClick={() => {
-              const save = editing === "new" ? createRule(form, preferenceRequest()) : updateRule(sourceId, form, preferenceRequest())
+              const save =
+                editing === "new"
+                  ? createRule(form, preferenceRequest())
+                  : updateRule(sourceId, form, preferenceRequest())
               void save
                 .then(() => {
                   toast.add({ title: t("action.save"), type: "success" })

@@ -1,12 +1,25 @@
 import type { ReactNode } from "react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorMessage } from "@/lib/use-load"
 import { useI18n } from "@/lib/use-i18n"
 
-export function PageHeader({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string
+  description: string
+  actions?: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-col gap-1">
@@ -46,7 +59,9 @@ export function QueryState({
     return (
       <Alert variant="destructive">
         <AlertTitle>{t("status.error")}</AlertTitle>
-        <AlertDescription>{errorMessage(error, t("status.unauthorized"), t("status.error"))}</AlertDescription>
+        <AlertDescription>
+          {errorMessage(error, t("status.unauthorized"), t("status.error"))}
+        </AlertDescription>
       </Alert>
     )
   }

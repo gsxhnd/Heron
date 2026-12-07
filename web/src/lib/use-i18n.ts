@@ -7,6 +7,7 @@ export function useI18n() {
   const locale: Locale = i18n.resolvedLanguage === "en-US" ? "en-US" : "zh-CN"
   return {
     locale,
-    t: (key: MessageKey, values?: Record<string, string | number>) => t(key, values),
+    t: (key: MessageKey, values?: Record<string, string | number>) =>
+      values ? t(key, values) : t(key),
   }
 }

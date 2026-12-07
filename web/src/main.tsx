@@ -33,5 +33,5 @@ createRoot(root).render(
         </Toaster>
       </TooltipProvider>
     </ThemeProvider>
-  </StrictMode>,
+  </StrictMode>
 )

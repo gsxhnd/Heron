@@ -30,7 +30,10 @@ interface RequestOptions {
   body?: unknown
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions
+): Promise<T> {
   const headers = new Headers()
   if (options.token.length > 0) {
     headers.set("Authorization", `Bearer ${options.token}`)
@@ -59,7 +62,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions): Prom
 
 function readError(payload: unknown): { code: string; message: string } {
   if (typeof payload === "object" && payload !== null && "error" in payload) {
-    const error = (payload as { error?: { code?: unknown; message?: unknown } }).error
+    const error = (payload as { error?: { code?: unknown; message?: unknown } })
+      .error
     if (error && typeof error.message === "string") {
       return {
         code: typeof error.code === "string" ? error.code : "error",
@@ -84,7 +88,7 @@ export async function listClients(
     connected?: boolean
     clientId?: string
     protocol?: number
-  },
+  }
 ): Promise<ClientPage> {
   const params = new URLSearchParams({
     page: String(options.page),
@@ -102,30 +106,44 @@ export async function listClients(
   return apiRequest<ClientPage>(`/api/v1/clients?${params.toString()}`, options)
 }
 
-export async function getClient(clientId: string, options: RequestOptions): Promise<ClientRecord> {
+export async function getClient(
+  clientId: string,
+  options: RequestOptions
+): Promise<ClientRecord> {
   const payload = await apiRequest<{ data: ClientRecord }>(
     `/api/v1/clients/${encodeURIComponent(clientId)}`,
-    options,
+    options
   )
   return payload.data
 }
 
-export async function disconnectClient(clientId: string, options: RequestOptions): Promise<void> {
+export async function disconnectClient(
+  clientId: string,
+  options: RequestOptions
+): Promise<void> {
   await apiRequest(`/api/v1/clients/${encodeURIComponent(clientId)}`, {
     ...options,
     method: "DELETE",
   })
 }
 
-export async function listTopics(options: RequestOptions): Promise<TopicRecord[]> {
-  const payload = await apiRequest<{ data: TopicRecord[] }>("/api/v1/topics", options)
+export async function listTopics(
+  options: RequestOptions
+): Promise<TopicRecord[]> {
+  const payload = await apiRequest<{ data: TopicRecord[] }>(
+    "/api/v1/topics",
+    options
+  )
   return payload.data
 }
 
-export async function getTopic(topic: string, options: RequestOptions): Promise<TopicDetail> {
+export async function getTopic(
+  topic: string,
+  options: RequestOptions
+): Promise<TopicDetail> {
   const payload = await apiRequest<{ data: TopicDetail }>(
     `/api/v1/topics/${encodeTopic(topic)}`,
-    options,
+    options
   )
   return payload.data
 }
@@ -133,7 +151,7 @@ export async function getTopic(topic: string, options: RequestOptions): Promise<
 export async function publishTopic(
   topic: string,
   body: { payload: string; qos: number; retain: boolean },
-  options: RequestOptions,
+  options: RequestOptions
 ): Promise<void> {
   await apiRequest(`/api/v1/topics/${encodeTopic(topic)}/publish`, {
     ...options,
@@ -142,23 +160,27 @@ export async function publishTopic(
   })
 }
 
-export async function listSubscriptions(options: RequestOptions): Promise<SubscriptionRecord[]> {
+export async function listSubscriptions(
+  options: RequestOptions
+): Promise<SubscriptionRecord[]> {
   const payload = await apiRequest<{ data: SubscriptionRecord[] }>(
     "/api/v1/subscriptions",
-    options,
+    options
   )
   return payload.data
 }
 
-export async function systemStatus(options: RequestOptions): Promise<StatusRecord> {
+export async function systemStatus(
+  options: RequestOptions
+): Promise<StatusRecord> {
   return apiRequest<StatusRecord>("/api/v1/system/status", options)
 }
 
 export async function listRules(options: RequestOptions): Promise<RuleList> {
-  const payload = await apiRequest<{ data: RuleRecord[]; engine?: string | null }>(
-    "/api/v1/rules",
-    options,
-  )
+  const payload = await apiRequest<{
+    data: RuleRecord[]
+    engine?: string | null
+  }>("/api/v1/rules", options)
   return { rules: payload.data, engine: payload.engine ?? null }
 }
 
@@ -174,12 +196,18 @@ export function rulePayload(input: RuleInput): {
   let conditions: unknown
   let actions: unknown
   try {
-    conditions = input.conditionsText.trim().length === 0 ? null : JSON.parse(input.conditionsText)
+    conditions =
+      input.conditionsText.trim().length === 0
+        ? null
+        : JSON.parse(input.conditionsText)
     actions = JSON.parse(input.actionsText)
   } catch {
     throw new ApiError(400, "bad_request", "invalid JSON")
   }
-  if (!Array.isArray(actions) || (conditions !== null && typeof conditions !== "object")) {
+  if (
+    !Array.isArray(actions) ||
+    (conditions !== null && typeof conditions !== "object")
+  ) {
     throw new ApiError(400, "bad_request", "invalid JSON")
   }
   if (Array.isArray(conditions)) {
@@ -196,7 +224,10 @@ export function rulePayload(input: RuleInput): {
   }
 }
 
-export async function createRule(input: RuleInput, options: RequestOptions): Promise<RuleRecord> {
+export async function createRule(
+  input: RuleInput,
+  options: RequestOptions
+): Promise<RuleRecord> {
   const payload = await apiRequest<{ data: RuleRecord }>("/api/v1/rules", {
     ...options,
     method: "POST",
@@ -208,16 +239,22 @@ export async function createRule(input: RuleInput, options: RequestOptions): Pro
 export async function updateRule(
   id: number,
   input: RuleInput,
-  options: RequestOptions,
+  options: RequestOptions
 ): Promise<RuleRecord> {
-  const payload = await apiRequest<{ data: RuleRecord }>(`/api/v1/rules/${id}`, {
-    ...options,
-    method: "PUT",
-    body: rulePayload(input),
-  })
+  const payload = await apiRequest<{ data: RuleRecord }>(
+    `/api/v1/rules/${id}`,
+    {
+      ...options,
+      method: "PUT",
+      body: rulePayload(input),
+    }
+  )
   return payload.data
 }
 
-export async function deleteRule(id: number, options: RequestOptions): Promise<void> {
+export async function deleteRule(
+  id: number,
+  options: RequestOptions
+): Promise<void> {
   await apiRequest(`/api/v1/rules/${id}`, { ...options, method: "DELETE" })
 }

@@ -15,7 +15,14 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { disconnectClient, getClient, listSubscriptions } from "@/lib/api"
 import { protocolLabel } from "@/lib/format"
@@ -37,7 +44,9 @@ export function ClientPage() {
     ])
     return {
       client,
-      subscriptions: subscriptions.filter((item) => item.client_id === clientId),
+      subscriptions: subscriptions.filter(
+        (item) => item.client_id === clientId
+      ),
     }
   }, [apiBase, token, clientId])
   const query = useLoad(load)
@@ -50,10 +59,18 @@ export function ClientPage() {
         description={t("clients.detail")}
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" render={<Link to="/clients" />} nativeButton={false}>
+            <Button
+              variant="outline"
+              render={<Link to="/clients" />}
+              nativeButton={false}
+            >
               {t("nav.clients")}
             </Button>
-            <Button variant="destructive" disabled={!client?.connected} onClick={() => setConfirm(true)}>
+            <Button
+              variant="destructive"
+              disabled={!client?.connected}
+              onClick={() => setConfirm(true)}
+            >
               {t("action.disconnect")}
             </Button>
           </div>
@@ -67,13 +84,38 @@ export function ClientPage() {
                 <CardTitle>{t("clients.detail")}</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-2 text-sm">
-                <Row label={t("clients.protocol")} value={protocolLabel(client.protocol_version)} />
-                <Row label={t("clients.address")} value={client.ip_address ?? "—"} />
-                <Row label={t("clients.username")} value={client.username ?? t("clients.anonymous")} />
-                <Row label={t("clients.status")} value={client.connected ? t("clients.online") : t("clients.offline")} />
-                <Row label={t("clients.connectedAt")} value={client.connected_at ?? "—"} />
-                <Row label={t("clients.keepAlive")} value={t("common.seconds", { value: client.keep_alive })} />
-                <Row label={t("clients.cleanStart")} value={client.clean_start ? t("common.yes") : t("common.no")} />
+                <Row
+                  label={t("clients.protocol")}
+                  value={protocolLabel(client.protocol_version)}
+                />
+                <Row
+                  label={t("clients.address")}
+                  value={client.ip_address ?? "—"}
+                />
+                <Row
+                  label={t("clients.username")}
+                  value={client.username ?? t("clients.anonymous")}
+                />
+                <Row
+                  label={t("clients.status")}
+                  value={
+                    client.connected
+                      ? t("clients.online")
+                      : t("clients.offline")
+                  }
+                />
+                <Row
+                  label={t("clients.connectedAt")}
+                  value={client.connected_at ?? "—"}
+                />
+                <Row
+                  label={t("clients.keepAlive")}
+                  value={t("common.seconds", { value: client.keep_alive })}
+                />
+                <Row
+                  label={t("clients.cleanStart")}
+                  value={client.clean_start ? t("common.yes") : t("common.no")}
+                />
                 <Row
                   label={t("clients.sessionExpiry")}
                   value={
@@ -92,7 +134,9 @@ export function ClientPage() {
               </CardHeader>
               <CardContent>
                 {(query.data?.subscriptions.length ?? 0) === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t("subscriptions.empty")}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {t("subscriptions.empty")}
+                  </p>
                 ) : (
                   <Table>
                     <TableHeader>
@@ -104,7 +148,9 @@ export function ClientPage() {
                     <TableBody>
                       {query.data?.subscriptions.map((item) => (
                         <TableRow key={item.topic}>
-                          <TableCell className="font-mono text-xs">{item.topic}</TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {item.topic}
+                          </TableCell>
                           <TableCell>
                             <Badge variant="outline">{item.qos}</Badge>
                           </TableCell>
@@ -121,7 +167,9 @@ export function ClientPage() {
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("clients.confirmDisconnect")}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("clients.confirmDisconnect")}
+            </AlertDialogTitle>
             <AlertDialogDescription>{clientId}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -129,11 +177,16 @@ export function ClientPage() {
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                void disconnectClient(clientId, preferenceRequest()).then(() => {
-                  toast.add({ title: t("action.disconnect"), type: "success" })
-                  setConfirm(false)
-                  query.reload()
-                })
+                void disconnectClient(clientId, preferenceRequest()).then(
+                  () => {
+                    toast.add({
+                      title: t("action.disconnect"),
+                      type: "success",
+                    })
+                    setConfirm(false)
+                    query.reload()
+                  }
+                )
               }}
             >
               {t("action.disconnect")}

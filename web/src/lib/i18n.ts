@@ -34,7 +34,8 @@ const zhCN = {
   "dashboard.topTopics": "订阅者最多的主题",
   "dashboard.live": "实时",
   "dashboard.offline": "实时通道未连接",
-  "dashboard.resources": "主机 CPU 和内存没有导出，这里只显示 Broker 自己的计数。",
+  "dashboard.resources":
+    "主机 CPU 和内存没有导出，这里只显示 Broker 自己的计数。",
   "dashboard.received": "接收",
   "dashboard.sent": "发送",
   "dashboard.uptime": "运行时间",
@@ -83,7 +84,8 @@ const zhCN = {
   "subscriptions.qos": "QoS",
   "rules.title": "规则配置",
   "rules.description": "规则保存在内存中，重启后清空。匹配后会执行动作。",
-  "rules.engine": "条件可写 {\"sql\":\"payload.temp > 30\"}，或 {\"all\":[{\"field\":\"payload.temp\",\"op\":\"gt\",\"value\":30}]}。动作类型：log、drop、reject、republish、webhook、transform。",
+  "rules.engine":
+    '条件可写 {"sql":"payload.temp > 30"}，或 {"all":[{"field":"payload.temp","op":"gt","value":30}]}。动作类型：log、drop、reject、republish、webhook、transform。',
   "rules.empty": "还没有规则",
   "rules.name": "名称",
   "rules.topicFilter": "主题过滤器",
@@ -96,9 +98,11 @@ const zhCN = {
   "rules.invalidJson": "条件和动作必须是合法 JSON，动作必须是数组。",
   "rules.deleteTitle": "删除这条规则？",
   "settings.title": "系统设置",
-  "settings.description": "管理界面的连接、外观和语言。Broker 配置仍来自 YAML。",
+  "settings.description":
+    "管理界面的连接、外观和语言。Broker 配置仍来自 YAML。",
   "settings.connection": "管理 API",
-  "settings.connectionHelp": "留空时请求发到当前页面的源。开发服务器会把 /api 代理到 127.0.0.1:8080。",
+  "settings.connectionHelp":
+    "留空时请求发到当前页面的源。开发服务器会把 /api 代理到 127.0.0.1:8080。",
   "settings.baseUrl": "API 地址",
   "settings.token": "Bearer Token",
   "settings.appearance": "外观",
@@ -108,9 +112,11 @@ const zhCN = {
   "settings.themeSystem": "跟随系统",
   "settings.language": "语言",
   "settings.security": "安全",
-  "settings.securityBody": "MQTT 认证、ACL 和 API token 写在 conf/broker.yaml，或由环境变量 HERON_API_TOKEN 覆盖。这里只保存浏览器本地使用的 token。",
+  "settings.securityBody":
+    "MQTT 认证、ACL 和 API token 写在 conf/broker.yaml，或由环境变量 HERON_API_TOKEN 覆盖。这里只保存浏览器本地使用的 token。",
   "settings.logs": "日志",
-  "settings.logsBody": "Broker 使用 tracing 把日志写到进程标准输出。日志级别由 RUST_LOG 决定，管理界面不保存日志。",
+  "settings.logsBody":
+    "Broker 使用 tracing 把日志写到进程标准输出。日志级别由 RUST_LOG 决定，管理界面不保存日志。",
   "settings.runtime": "运行状态",
   "notices.title": "通知",
   "notices.empty": "还没有连接变化",
@@ -149,7 +155,8 @@ const enUS: Record<keyof typeof zhCN, string> = {
   "action.delete": "Delete",
   "action.close": "Close",
   "dashboard.title": "Dashboard",
-  "dashboard.description": "Connections, throughput, and subscriptions on this node.",
+  "dashboard.description":
+    "Connections, throughput, and subscriptions on this node.",
   "dashboard.connections": "Online clients",
   "dashboard.topics": "Topics",
   "dashboard.rate": "Messages/sec",
@@ -159,13 +166,15 @@ const enUS: Record<keyof typeof zhCN, string> = {
   "dashboard.topTopics": "Topics by subscribers",
   "dashboard.live": "Live",
   "dashboard.offline": "Live channel disconnected",
-  "dashboard.resources": "Host CPU and memory are not exported. These figures are the broker's own counters.",
+  "dashboard.resources":
+    "Host CPU and memory are not exported. These figures are the broker's own counters.",
   "dashboard.received": "Received",
   "dashboard.sent": "Sent",
   "dashboard.uptime": "Uptime",
   "dashboard.sessions": "Sessions",
   "clients.title": "Clients",
-  "clients.description": "Live connections and persistent sessions still in memory.",
+  "clients.description":
+    "Live connections and persistent sessions still in memory.",
   "clients.search": "Search client ID",
   "clients.empty": "No matching clients",
   "clients.id": "Client ID",
@@ -190,7 +199,8 @@ const enUS: Record<keyof typeof zhCN, string> = {
   "clients.subscriptions": "Subscriptions",
   "clients.notFound": "Client not found",
   "topics.title": "Topics",
-  "topics.description": "Subscription filters and retained messages. Per-topic message rates are not tracked.",
+  "topics.description":
+    "Subscription filters and retained messages. Per-topic message rates are not tracked.",
   "topics.empty": "No topics or retained messages yet",
   "topics.subscribers": "Subscribers",
   "topics.retained": "Retained",
@@ -207,8 +217,10 @@ const enUS: Record<keyof typeof zhCN, string> = {
   "subscriptions.topic": "Topic filter",
   "subscriptions.qos": "QoS",
   "rules.title": "Rules",
-  "rules.description": "Rules stay in memory and are cleared on restart. Matching messages run their actions.",
-  "rules.engine": "Conditions accept {\"sql\":\"payload.temp > 30\"} or {\"all\":[{\"field\":\"payload.temp\",\"op\":\"gt\",\"value\":30}]}. Actions: log, drop, reject, republish, webhook, transform.",
+  "rules.description":
+    "Rules stay in memory and are cleared on restart. Matching messages run their actions.",
+  "rules.engine":
+    'Conditions accept {"sql":"payload.temp > 30"} or {"all":[{"field":"payload.temp","op":"gt","value":30}]}. Actions: log, drop, reject, republish, webhook, transform.',
   "rules.empty": "No rules yet",
   "rules.name": "Name",
   "rules.topicFilter": "Topic filter",
@@ -218,12 +230,15 @@ const enUS: Record<keyof typeof zhCN, string> = {
   "rules.descriptionField": "Description",
   "rules.conditions": "Conditions JSON",
   "rules.actions": "Actions JSON",
-  "rules.invalidJson": "Conditions and actions must be valid JSON, and actions must be an array.",
+  "rules.invalidJson":
+    "Conditions and actions must be valid JSON, and actions must be an array.",
   "rules.deleteTitle": "Delete this rule?",
   "settings.title": "Settings",
-  "settings.description": "Connection, appearance, and language for this console. Broker configuration still comes from YAML.",
+  "settings.description":
+    "Connection, appearance, and language for this console. Broker configuration still comes from YAML.",
   "settings.connection": "Management API",
-  "settings.connectionHelp": "Leave the base URL empty to call the current origin. The dev server proxies /api to 127.0.0.1:8080.",
+  "settings.connectionHelp":
+    "Leave the base URL empty to call the current origin. The dev server proxies /api to 127.0.0.1:8080.",
   "settings.baseUrl": "API base URL",
   "settings.token": "Bearer token",
   "settings.appearance": "Appearance",
@@ -233,9 +248,11 @@ const enUS: Record<keyof typeof zhCN, string> = {
   "settings.themeSystem": "System",
   "settings.language": "Language",
   "settings.security": "Security",
-  "settings.securityBody": "MQTT authentication, ACL, and the API token live in conf/broker.yaml, or HERON_API_TOKEN. The value here is stored only in this browser.",
+  "settings.securityBody":
+    "MQTT authentication, ACL, and the API token live in conf/broker.yaml, or HERON_API_TOKEN. The value here is stored only in this browser.",
   "settings.logs": "Logs",
-  "settings.logsBody": "The broker writes tracing logs to its process output. RUST_LOG selects the level. This console does not store logs.",
+  "settings.logsBody":
+    "The broker writes tracing logs to its process output. RUST_LOG selects the level. This console does not store logs.",
   "settings.runtime": "Runtime",
   "notices.title": "Notices",
   "notices.empty": "No connection changes yet",

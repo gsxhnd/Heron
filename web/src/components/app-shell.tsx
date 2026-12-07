@@ -8,7 +8,11 @@ import { LiveSocket } from "@/components/live-socket"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar"
 import { useI18n } from "@/lib/use-i18n"
 import { useLive } from "@/stores/live"
 
@@ -41,7 +45,15 @@ export function AppShell() {
               <RefreshCwIcon data-icon="inline-start" />
               {t("action.refresh")}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                window.dispatchEvent(
+                  new KeyboardEvent("keydown", { key: "k", ctrlKey: true })
+                )
+              }
+            >
               <SearchIcon data-icon="inline-start" />
               {t("action.search")}
             </Button>

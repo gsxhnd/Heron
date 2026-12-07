@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { apiUrl, eventsUrl, parseClientNotice, parseSnapshot } from "./events.ts"
+import {
+  apiUrl,
+  eventsUrl,
+  parseClientNotice,
+  parseSnapshot,
+} from "./events.ts"
 import { formatRate, formatUptime, protocolLabel } from "./format.ts"
 import i18n, { catalogKeys } from "./i18n.ts"
 import { buildTopicTree } from "./topics.ts"
@@ -19,8 +24,14 @@ test("formatters should render uptime, rate, and protocol labels", () => {
 
 test("locales should expose the same keys", () => {
   assert.deepEqual(catalogKeys("zh-CN"), catalogKeys("en-US"))
-  assert.equal(i18n.t("notices.connected", { lng: "zh-CN", id: "a" }), "a 已连接")
-  assert.equal(i18n.t("notices.disconnected", { lng: "en-US", id: "a" }), "a disconnected")
+  assert.equal(
+    i18n.t("notices.connected", { lng: "zh-CN", id: "a" }),
+    "a 已连接"
+  )
+  assert.equal(
+    i18n.t("notices.disconnected", { lng: "en-US", id: "a" }),
+    "a disconnected"
+  )
 })
 
 test("topic tree should nest filters and keep retained flags on the leaf", () => {
@@ -60,19 +71,25 @@ test("event parsers should accept snapshots and client notices", () => {
     protocol_version: 4,
   })
   assert.equal(notice?.client_id, "live-1")
-  assert.equal(parseClientNotice({ type: "client", action: "other", client_id: "x" }), null)
+  assert.equal(
+    parseClientNotice({ type: "client", action: "other", client_id: "x" }),
+    null
+  )
 })
 
 test("urls should follow the page origin unless an API base is set", () => {
   assert.equal(apiUrl("/api/v1/clients", ""), "/api/v1/clients")
-  assert.equal(apiUrl("/health", "http://127.0.0.1:8080/"), "http://127.0.0.1:8080/health")
+  assert.equal(
+    apiUrl("/health", "http://127.0.0.1:8080/"),
+    "http://127.0.0.1:8080/health"
+  )
   assert.equal(
     eventsUrl("http://localhost:5173/clients", "", "secret"),
-    "ws://localhost:5173/api/v1/events?token=secret",
+    "ws://localhost:5173/api/v1/events?token=secret"
   )
   assert.equal(
     eventsUrl("http://localhost:5173/", "https://broker.example", ""),
-    "wss://broker.example/api/v1/events",
+    "wss://broker.example/api/v1/events"
   )
 })
 
@@ -86,7 +103,7 @@ test("rule payload should reject actions that are not an array", () => {
       topic_filter: "a/#",
       conditionsText: "{}",
       actionsText: "{}",
-    }),
+    })
   )
   const body = rulePayload({
     name: "forward",

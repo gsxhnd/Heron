@@ -1,10 +1,28 @@
 import { useCallback } from "react"
-import { Area, AreaChart, CartesianGrid, Line, LineChart, XAxis } from "recharts"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  XAxis,
+} from "recharts"
 
 import { PageHeader, QueryState } from "@/components/page"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import { listSubscriptions, listTopics, systemStatus } from "@/lib/api"
 import { formatRate, formatUptime } from "@/lib/format"
 import { useI18n } from "@/lib/use-i18n"
@@ -30,10 +48,14 @@ export function DashboardPage() {
   }, [apiBase, token])
   const query = useLoad(load)
   const topics = query.data?.topics ?? []
-  const top = [...topics].sort((left, right) => right.subscribers - left.subscribers).slice(0, 10)
-  const connections = snapshot?.connections ?? query.data?.status.connections ?? 0
+  const top = [...topics]
+    .sort((left, right) => right.subscribers - left.subscribers)
+    .slice(0, 10)
+  const connections =
+    snapshot?.connections ?? query.data?.status.connections ?? 0
   const topicCount = snapshot?.topics ?? topics.length
-  const subscriptionCount = snapshot?.subscriptions ?? query.data?.subscriptions.length ?? 0
+  const subscriptionCount =
+    snapshot?.subscriptions ?? query.data?.subscriptions.length ?? 0
   const receive = snapshot?.receive_per_sec ?? 0
   const sent = snapshot?.send_per_sec ?? 0
   const throughputConfig = {
@@ -46,13 +68,25 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={t("dashboard.title")} description={t("dashboard.description")} />
+      <PageHeader
+        title={t("dashboard.title")}
+        description={t("dashboard.description")}
+      />
       <QueryState loading={query.loading && !query.data} error={query.error}>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Metric label={t("dashboard.connections")} value={String(connections)} />
+          <Metric
+            label={t("dashboard.connections")}
+            value={String(connections)}
+          />
           <Metric label={t("dashboard.topics")} value={String(topicCount)} />
-          <Metric label={t("dashboard.rate")} value={`${formatRate(receive)} / ${formatRate(sent)}`} />
-          <Metric label={t("dashboard.subscriptions")} value={String(subscriptionCount)} />
+          <Metric
+            label={t("dashboard.rate")}
+            value={`${formatRate(receive)} / ${formatRate(sent)}`}
+          />
+          <Metric
+            label={t("dashboard.subscriptions")}
+            value={String(subscriptionCount)}
+          />
         </div>
       </QueryState>
       <Alert>
@@ -67,13 +101,30 @@ export function DashboardPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={throughputConfig} className="aspect-auto h-56 w-full">
+            <ChartContainer
+              config={throughputConfig}
+              className="aspect-auto h-56 w-full"
+            >
               <LineChart data={samples}>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="at" tickFormatter={(value: number) => formatClock(value, locale)} minTickGap={24} />
+                <XAxis
+                  dataKey="at"
+                  tickFormatter={(value: number) => formatClock(value, locale)}
+                  minTickGap={24}
+                />
                 <ChartTooltip content={<ChartTooltipContent />} />
-                <Line dataKey="receivePerSec" name="received" stroke="var(--color-received)" dot={false} />
-                <Line dataKey="sendPerSec" name="sent" stroke="var(--color-sent)" dot={false} />
+                <Line
+                  dataKey="receivePerSec"
+                  name="received"
+                  stroke="var(--color-received)"
+                  dot={false}
+                />
+                <Line
+                  dataKey="sendPerSec"
+                  name="sent"
+                  stroke="var(--color-sent)"
+                  dot={false}
+                />
               </LineChart>
             </ChartContainer>
           </CardContent>
@@ -82,16 +133,30 @@ export function DashboardPage() {
           <CardHeader>
             <CardTitle>{t("dashboard.connectionTrend")}</CardTitle>
             <CardDescription>
-              {t("dashboard.uptime")} {formatUptime(snapshot?.uptime ?? query.data?.status.uptime ?? 0)} · {t("dashboard.sessions")} {snapshot?.sessions ?? "—"}
+              {t("dashboard.uptime")}{" "}
+              {formatUptime(snapshot?.uptime ?? query.data?.status.uptime ?? 0)}{" "}
+              · {t("dashboard.sessions")} {snapshot?.sessions ?? "—"}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ChartContainer config={connectionConfig} className="aspect-auto h-56 w-full">
+            <ChartContainer
+              config={connectionConfig}
+              className="aspect-auto h-56 w-full"
+            >
               <AreaChart data={samples}>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="at" tickFormatter={(value: number) => formatClock(value, locale)} minTickGap={24} />
+                <XAxis
+                  dataKey="at"
+                  tickFormatter={(value: number) => formatClock(value, locale)}
+                  minTickGap={24}
+                />
                 <ChartTooltip content={<ChartTooltipContent />} />
-                <Area dataKey="connections" stroke="var(--color-connections)" fill="var(--color-connections)" fillOpacity={0.2} />
+                <Area
+                  dataKey="connections"
+                  stroke="var(--color-connections)"
+                  fill="var(--color-connections)"
+                  fillOpacity={0.2}
+                />
               </AreaChart>
             </ChartContainer>
           </CardContent>
@@ -104,12 +169,21 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {top.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("topics.empty")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("topics.empty")}
+              </p>
             ) : (
               top.map((topic) => (
-                <div key={topic.topic} className="flex items-center justify-between gap-3">
-                  <span className="truncate font-mono text-xs">{topic.topic}</span>
-                  <span className="text-sm text-muted-foreground">{topic.subscribers}</span>
+                <div
+                  key={topic.topic}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span className="truncate font-mono text-xs">
+                    {topic.topic}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {topic.subscribers}
+                  </span>
                 </div>
               ))
             )}
@@ -121,13 +195,20 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {notices.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("notices.empty")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("notices.empty")}
+              </p>
             ) : (
               notices.map((notice, index) => (
                 <p key={`${notice.client_id}-${index}`} className="text-sm">
-                  {t(notice.action === "connected" ? "notices.connected" : "notices.disconnected", {
-                    id: notice.client_id,
-                  })}
+                  {t(
+                    notice.action === "connected"
+                      ? "notices.connected"
+                      : "notices.disconnected",
+                    {
+                      id: notice.client_id,
+                    }
+                  )}
                 </p>
               ))
             )}
@@ -150,5 +231,9 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function formatClock(value: number, locale: string) {
-  return new Date(value).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+  return new Date(value).toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
 }

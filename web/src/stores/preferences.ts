@@ -22,8 +22,8 @@ export const usePreferences = create<PreferencesState>()(
       setApiBase: (apiBase) => set({ apiBase }),
       setToken: (token) => set({ token }),
     }),
-    { name: "heron-preferences" },
-  ),
+    { name: "heron-preferences" }
+  )
 )
 
 export function preferenceRequest() {

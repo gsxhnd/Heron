@@ -1,4 +1,9 @@
-import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router"
 
 import { AppShell } from "@/components/app-shell"
 import { ClientPage } from "@/pages/client"

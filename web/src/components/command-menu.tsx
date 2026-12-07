@@ -13,7 +13,10 @@ import {
 import type { MessageKey } from "@/lib/i18n"
 import { useI18n } from "@/lib/use-i18n"
 
-const destinations: { to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | "/settings"; key: MessageKey }[] = [
+const destinations: {
+  to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | "/settings"
+  key: MessageKey
+}[] = [
   { to: "/", key: "nav.dashboard" },
   { to: "/clients", key: "nav.clients" },
   { to: "/topics", key: "nav.topics" },

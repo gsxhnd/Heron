@@ -17,7 +17,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Badge } from "@/components/ui/badge"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { disconnectClient, listClients } from "@/lib/api"
 import { protocolLabel } from "@/lib/format"
 import { useI18n } from "@/lib/use-i18n"
@@ -46,13 +53,15 @@ export function ClientsPage() {
         connected: connected === "all" ? undefined : connected === "true",
         protocol: protocol === "all" ? undefined : Number(protocol),
       }),
-    [apiBase, token, page, clientId, connected, protocol],
+    [apiBase, token, page, clientId, connected, protocol]
   )
   const query = useLoad(load)
   const rows = query.data?.data ?? []
 
   async function disconnect(ids: string[]) {
-    await Promise.all(ids.map((id) => disconnectClient(id, preferenceRequest())))
+    await Promise.all(
+      ids.map((id) => disconnectClient(id, preferenceRequest()))
+    )
     setSelected([])
     setConfirm(null)
     query.reload()
@@ -65,7 +74,11 @@ export function ClientsPage() {
         title={t("clients.title")}
         description={t("clients.description")}
         actions={
-          <Button variant="destructive" disabled={selected.length === 0} onClick={() => setConfirm(selected)}>
+          <Button
+            variant="destructive"
+            disabled={selected.length === 0}
+            onClick={() => setConfirm(selected)}
+          >
             {t("action.disconnectSelected")}
           </Button>
         }
@@ -94,7 +107,9 @@ export function ClientsPage() {
         >
           <ToggleGroupItem value="all">{t("clients.all")}</ToggleGroupItem>
           <ToggleGroupItem value="true">{t("clients.online")}</ToggleGroupItem>
-          <ToggleGroupItem value="false">{t("clients.offline")}</ToggleGroupItem>
+          <ToggleGroupItem value="false">
+            {t("clients.offline")}
+          </ToggleGroupItem>
         </ToggleGroup>
         <ToggleGroup
           variant="outline"
@@ -113,7 +128,12 @@ export function ClientsPage() {
           <ToggleGroupItem value="5">5.0</ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <QueryState loading={query.loading && !query.data} error={query.error} empty={rows.length === 0} emptyTitle={t("clients.empty")}>
+      <QueryState
+        loading={query.loading && !query.data}
+        error={query.error}
+        empty={rows.length === 0}
+        emptyTitle={t("clients.empty")}
+      >
         <Table>
           <TableHeader>
             <TableRow>
@@ -137,13 +157,17 @@ export function ClientsPage() {
                       setSelected((current) =>
                         checked === true
                           ? [...current, client.client_id]
-                          : current.filter((id) => id !== client.client_id),
+                          : current.filter((id) => id !== client.client_id)
                       )
                     }}
                   />
                 </TableCell>
                 <TableCell>
-                  <Link to="/clients/$clientId" params={{ clientId: client.client_id }} className="underline-offset-4 hover:underline">
+                  <Link
+                    to="/clients/$clientId"
+                    params={{ clientId: client.client_id }}
+                    className="underline-offset-4 hover:underline"
+                  >
                     {client.client_id}
                   </Link>
                 </TableCell>
@@ -151,7 +175,9 @@ export function ClientsPage() {
                 <TableCell>{client.ip_address ?? "—"}</TableCell>
                 <TableCell>
                   <Badge variant={client.connected ? "secondary" : "outline"}>
-                    {client.connected ? t("clients.online") : t("clients.offline")}
+                    {client.connected
+                      ? t("clients.online")
+                      : t("clients.offline")}
                   </Badge>
                 </TableCell>
                 <TableCell>{client.connected_at ?? "—"}</TableCell>
@@ -165,20 +191,30 @@ export function ClientsPage() {
           {t("clients.page", { page, total: query.data?.total ?? 0 })}
         </p>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage((value) => value - 1)}
+          >
             {t("common.previous")}
           </Button>
           <Button
             variant="outline"
             size="sm"
-            disabled={!query.data || page * query.data.page_size >= query.data.total}
+            disabled={
+              !query.data || page * query.data.page_size >= query.data.total
+            }
             onClick={() => setPage((value) => value + 1)}
           >
             {t("common.next")}
           </Button>
         </div>
       </div>
-      <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
+      <AlertDialog
+        open={confirm !== null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -186,7 +222,9 @@ export function ClientsPage() {
                 ? t("clients.confirmBatch", { count: confirm.length })
                 : t("clients.confirmDisconnect")}
             </AlertDialogTitle>
-            <AlertDialogDescription>{confirm?.join(", ")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {confirm?.join(", ")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>

@@ -40,7 +40,10 @@ export function TopicsPage() {
   const [selected, setSelected] = useState<string | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
-  const load = useCallback(() => listTopics({ apiBase, token }), [apiBase, token])
+  const load = useCallback(
+    () => listTopics({ apiBase, token }),
+    [apiBase, token]
+  )
   const query = useLoad(load)
   const tree = buildTopicTree(query.data ?? [])
   const detail = useLoad(
@@ -49,13 +52,21 @@ export function TopicsPage() {
         return null
       }
       return getTopic(selected, { apiBase, token })
-    }, [apiBase, token, selected]),
+    }, [apiBase, token, selected])
   )
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={t("topics.title")} description={t("topics.description")} />
-      <QueryState loading={query.loading && !query.data} error={query.error} empty={(query.data?.length ?? 0) === 0} emptyTitle={t("topics.empty")}>
+      <PageHeader
+        title={t("topics.title")}
+        description={t("topics.description")}
+      />
+      <QueryState
+        loading={query.loading && !query.data}
+        error={query.error}
+        empty={(query.data?.length ?? 0) === 0}
+        emptyTitle={t("topics.empty")}
+      >
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Card>
             <CardHeader>
@@ -64,7 +75,12 @@ export function TopicsPage() {
             <CardContent>
               <ul className="flex flex-col gap-1">
                 {tree.map((node) => (
-                  <TopicBranch key={node.path} node={node} selected={selected} onSelect={setSelected} />
+                  <TopicBranch
+                    key={node.path}
+                    node={node}
+                    selected={selected}
+                    onSelect={setSelected}
+                  />
                 ))}
               </ul>
             </CardContent>
@@ -75,29 +91,42 @@ export function TopicsPage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               {detail.error ? (
-                <p className="text-sm text-destructive">{detail.error.message}</p>
+                <p className="text-sm text-destructive">
+                  {detail.error.message}
+                </p>
               ) : selected && detail.data ? (
                 <>
                   <div className="flex flex-wrap gap-2">
                     <Badge variant="outline">
                       {t("topics.subscribers")} {detail.data.subscribers}
                     </Badge>
-                    {detail.data.retained ? <Badge>{t("topics.retained")}</Badge> : null}
+                    {detail.data.retained ? (
+                      <Badge>{t("topics.retained")}</Badge>
+                    ) : null}
                   </div>
                   <p className="font-mono text-xs break-all">
                     {detail.data.retained
-                      ? (detail.data.payload_text ?? `${t("topics.binary")} ${detail.data.payload_hex ?? ""}`)
+                      ? (detail.data.payload_text ??
+                        `${t("topics.binary")} ${detail.data.payload_hex ?? ""}`)
                       : t("topics.noPayload")}
                   </p>
                   <div className="flex gap-2">
-                    <Button onClick={() => setPublishOpen(true)}>{t("action.publish")}</Button>
-                    <Button variant="outline" disabled={!detail.data.retained} onClick={() => setClearOpen(true)}>
+                    <Button onClick={() => setPublishOpen(true)}>
+                      {t("action.publish")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={!detail.data.retained}
+                      onClick={() => setClearOpen(true)}
+                    >
                       {t("action.clearRetained")}
                     </Button>
                   </div>
                 </>
               ) : (
-                <p className="text-sm text-muted-foreground">{t("topics.empty")}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t("topics.empty")}
+                </p>
               )}
             </CardContent>
           </Card>
@@ -116,7 +145,9 @@ export function TopicsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("topics.clearTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("topics.clearBody", { topic: selected ?? "" })}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t("topics.clearBody", { topic: selected ?? "" })}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("action.cancel")}</AlertDialogCancel>
@@ -125,8 +156,15 @@ export function TopicsPage() {
                 if (!selected) {
                   return
                 }
-                void publishTopic(selected, { payload: "", qos: 0, retain: true }, preferenceRequest()).then(() => {
-                  toast.add({ title: t("action.clearRetained"), type: "success" })
+                void publishTopic(
+                  selected,
+                  { payload: "", qos: 0, retain: true },
+                  preferenceRequest()
+                ).then(() => {
+                  toast.add({
+                    title: t("action.clearRetained"),
+                    type: "success",
+                  })
                   setClearOpen(false)
                   query.reload()
                   detail.reload()
@@ -172,7 +210,12 @@ function TopicBranch({
       {node.children.length > 0 ? (
         <ul className="flex flex-col gap-1 pl-4">
           {node.children.map((child) => (
-            <TopicBranch key={child.path} node={child} selected={selected} onSelect={onSelect} />
+            <TopicBranch
+              key={child.path}
+              node={child}
+              selected={selected}
+              onSelect={onSelect}
+            />
           ))}
         </ul>
       ) : null}
@@ -207,18 +250,31 @@ function PublishDialog({
         <FieldGroup>
           <Field data-invalid={invalid || undefined}>
             <FieldLabel htmlFor="payload">{t("topics.payload")}</FieldLabel>
-            <Textarea id="payload" value={payload} aria-invalid={invalid || undefined} onChange={(event) => setPayload(event.target.value)} />
+            <Textarea
+              id="payload"
+              value={payload}
+              aria-invalid={invalid || undefined}
+              onChange={(event) => setPayload(event.target.value)}
+            />
           </Field>
           <Field>
             <FieldLabel>{t("subscriptions.qos")}</FieldLabel>
-            <ToggleGroup variant="outline" value={[qos]} onValueChange={(values) => values[0] && setQos(values[0])}>
+            <ToggleGroup
+              variant="outline"
+              value={[qos]}
+              onValueChange={(values) => values[0] && setQos(values[0])}
+            >
               <ToggleGroupItem value="0">0</ToggleGroupItem>
               <ToggleGroupItem value="1">1</ToggleGroupItem>
               <ToggleGroupItem value="2">2</ToggleGroupItem>
             </ToggleGroup>
           </Field>
           <Field orientation="horizontal">
-            <Switch id="retain" checked={retain} onCheckedChange={(checked) => setRetain(checked === true)} />
+            <Switch
+              id="retain"
+              checked={retain}
+              onCheckedChange={(checked) => setRetain(checked === true)}
+            />
             <FieldLabel htmlFor="retain">{t("topics.retained")}</FieldLabel>
           </Field>
         </FieldGroup>
@@ -229,7 +285,11 @@ function PublishDialog({
                 setInvalid(true)
                 return
               }
-              void publishTopic(topic, { payload, qos: Number(qos), retain }, preferenceRequest()).then(() => {
+              void publishTopic(
+                topic,
+                { payload, qos: Number(qos), retain },
+                preferenceRequest()
+              ).then(() => {
                 toast.add({ title: t("action.publish"), type: "success" })
                 setPayload("")
                 onOpenChange(false)

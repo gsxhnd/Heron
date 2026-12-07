@@ -24,7 +24,11 @@ import {
 import type { MessageKey } from "@/lib/i18n"
 import { useI18n } from "@/lib/use-i18n"
 
-const items: { to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | "/settings"; key: MessageKey; icon: typeof UsersIcon }[] = [
+const items: {
+  to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | "/settings"
+  key: MessageKey
+  icon: typeof UsersIcon
+}[] = [
   { to: "/", key: "nav.dashboard", icon: LayoutDashboardIcon },
   { to: "/clients", key: "nav.clients", icon: UsersIcon },
   { to: "/topics", key: "nav.topics", icon: WaypointsIcon },
@@ -35,7 +39,9 @@ const items: { to: "/" | "/clients" | "/topics" | "/subscriptions" | "/rules" | 
 
 export function AppSidebar() {
   const { t } = useI18n()
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
 
   return (
     <Sidebar collapsible="offcanvas">
@@ -49,10 +55,16 @@ export function AppSidebar() {
             <SidebarMenu>
               {items.map((item) => {
                 const Icon = item.icon
-                const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)
+                const active =
+                  item.to === "/"
+                    ? pathname === "/"
+                    : pathname.startsWith(item.to)
                 return (
                   <SidebarMenuItem key={item.to}>
-                    <SidebarMenuButton render={<Link to={item.to} />} isActive={active}>
+                    <SidebarMenuButton
+                      render={<Link to={item.to} />}
+                      isActive={active}
+                    >
                       <Icon />
                       <span>{t(item.key)}</span>
                     </SidebarMenuButton>

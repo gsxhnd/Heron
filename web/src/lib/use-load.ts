@@ -54,7 +54,11 @@ export function useLoad<T>(load: () => Promise<T>): LoadState<T> {
   return { data, error, loading, reload }
 }
 
-export function errorMessage(error: Error | null, unauthorized: string, fallback: string): string {
+export function errorMessage(
+  error: Error | null,
+  unauthorized: string,
+  fallback: string
+): string {
   if (error instanceof ApiError && error.status === 401) {
     return unauthorized
   }
